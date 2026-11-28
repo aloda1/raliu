@@ -60,6 +60,22 @@ const raliuOdds = (() => {
     }
     return Math.min(1,Math.max(0,won/total));
   }
+  let lastCalibration;
+  function rallyProbability(prior, target) {
+    if (prior === .5) return .5;
+    if (lastCalibration?.prior === prior && lastCalibration.target === target) {
+      return lastCalibration.p;
+    }
+    let low = 0, high = 1;
+    for (let i = 0; i < 48; i++) {
+      const mid = (low + high) / 2;
+      if (game(0, 0, mid, target) < prior) low = mid;
+      else high = mid;
+    }
+    const p = (low + high) / 2;
+    lastCalibration = {prior, target, p};
+    return p;
+  }
   function calculate(a,b,first,second,score,advantage,target=11) {
     const closed = {a:locked,b:locked,fav:null};
     if (!validTarget(target) || (score != null && (!validScore(score) || finished(score,target)))) return closed;
@@ -71,16 +87,7 @@ const raliuOdds = (() => {
         if (advantage === '0') x++;
         if (advantage === '1') y++;
       }
-      let p=.5;
-      if (prior !== .5) {
-        let low=0,high=1;
-        for(let i=0;i<48;i++){
-          const mid=(low+high)/2;
-          if(game(0,0,mid,target)<prior) low=mid; else high=mid;
-        }
-        p=(low+high)/2;
-      }
-      probability=game(x,y,p,target);
+      probability=game(x,y,rallyProbability(prior,target),target);
     }
     const suffix=score?'x':'';
     return {a:format(probability,suffix),b:format(1-probability,suffix),
