@@ -79,7 +79,6 @@ function applyEvent(kind, data, time, eventId) {
       state.results[data.id]={winner:data.winner,scores:sc};
       state.history.push(data.id);
       elo(data.id,data.a,data.b,data.winner,sc,time);
-      if(E.log.length>300)E.log=E.log.slice(-300);
     } else return false;
   }
   if(state && !state.tid)state.tid=eventId;
