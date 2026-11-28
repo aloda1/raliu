@@ -47,16 +47,22 @@ function renderHeadToHead(section, log, tournament) {
   function update() {
     const wins = [0, 0];
     const selected = historyPair.filter(Boolean);
-    const direct = selected.length === 2;
+    const comparing = selected.length > 0;
+    const sides = historyPair.map(key => names.get(key) ?? 'ceilalți');
+    const opponentSide = historyPair.indexOf('');
+    function winnerSide(winner) {
+      const side = historyPair.indexOf(winner);
+      return side >= 0 ? side : opponentSide;
+    }
     const matches = log.filter(match => {
       const players = [historyName(match.a), historyName(match.b)];
       return selected.every(key => players.includes(key));
     }).reverse();
     for (const match of matches) {
-      const side = historyPair.indexOf(historyName(match.w));
-      if (side >= 0) wins[side]++;
+      const side = winnerSide(historyName(match.w));
+      if (comparing && side >= 0) wins[side]++;
     }
-    panel.hidden = !direct;
+    panel.hidden = !comparing;
     list.replaceChildren();
     for (const match of matches.slice(0,historyLimit)) {
       const row = el('div',null,'result-line',list);
@@ -84,8 +90,8 @@ function renderHeadToHead(section, log, tournament) {
           else player.prepend(mark,' ');
         }
       }
-      const side=historyPair.indexOf(winner);
-      if(direct&&side>=0) pairing.dataset.side=String(side);
+      const side=winnerSide(winner);
+      if(comparing&&side>=0) pairing.dataset.side=String(side);
     }
     more.hidden = matches.length <= historyLimit;
     selects.forEach((select, index) => { select.value = historyPair[index]; });
@@ -97,12 +103,12 @@ function renderHeadToHead(section, log, tournament) {
       segments[k].style.flexGrow = count;
       segments[k].textContent = count;
       const percent = total ? 100 * count / total : 0;
-      labels[k].textContent = names.get(historyPair[k]) + ' · ' +
+      labels[k].textContent = sides[k] + ' · ' +
         percent.toLocaleString('ro-RO', {maximumFractionDigits: 1}) + '%';
     });
-    score.textContent = direct ? wins.join(' – ') : 'vs.';
-    score.setAttribute('aria-label', direct ? names.get(historyPair[0])+': '+wins[0]+' victorii, '+
-      names.get(historyPair[1])+': '+wins[1]+' victorii' : 'versus');
+    score.textContent = comparing ? wins.join(' – ') : 'vs.';
+    score.setAttribute('aria-label', comparing ? sides[0]+': '+wins[0]+' victorii, '+
+      sides[1]+': '+wins[1]+' victorii' : 'versus');
   }
   update();
 }
