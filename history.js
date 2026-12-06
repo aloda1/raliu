@@ -37,6 +37,7 @@ function renderHeadToHead(section, log, tournament, names) {
     return select;
   });
 
+  const matchCount = el('strong', 'total meciuri: ' + log.length, null, section);
   const panel = el('div', null, 'h2h-panel', section);
   const bar = el('div', null, 'h2h-bar', panel);
   bar.setAttribute('aria-hidden', 'true');
@@ -68,6 +69,7 @@ function renderHeadToHead(section, log, tournament, names) {
       const side = winnerSide(historyName(match.w));
       if (comparing && side >= 0) wins[side]++;
     }
+    matchCount.hidden = comparing;
     panel.hidden = !comparing;
     list.replaceChildren();
     for (const match of matches.slice(0,historyLimit)) {
