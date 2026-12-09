@@ -115,7 +115,7 @@ function eloRender(){
    el('strong',record.e,null,rating);
    el('span',record.c>0?'+'+record.c:record.c<0?'−'+(-record.c):'–',
       record.c>0?'up':record.c<0?'down':'muted',rating);
-   iconButton('trash','șterge din clasament: '+name,item,()=>journal.admin(rev=>journal.send('remove',{name},rev)));
+   if(journal.unlocked)iconButton('trash','șterge din clasament: '+name,item,()=>journal.admin(rev=>journal.send('remove',{name},rev)));
   });
  }
  const tools=el('div',null,'elo-tools',layout);
@@ -126,6 +126,7 @@ function eloRender(){
  metric(totals,E.log.length,'meciuri');
  if(rows.length)metric(totals,rows[0][1].e,'elo maxim');
  el('p','toți jucătorii pornesc de la 1000 elo. diferența de scor influențează punctele câștigate.',null,about);
+ if(!journal.unlocked)return;
  const manage=el('details',null,'surface elo-management',tools);
  el('summary','gestionează elo',null,manage);
  const form=el('form',null,'elo-form',manage);

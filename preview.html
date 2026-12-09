@@ -622,16 +622,18 @@ function drawQualifiers(qualifiers,tid) {
   return seed(qualifiers, random);
 }
 
-function deleteResult({tid,id}) {
+// Keep the original cascade for replaying already committed deletion events.
+function replayLegacyDeletion({tid,id}) {
   if (typeof tid!=='string' || typeof id!=='string' ||
       !E.log.some(match=>match.t===tid&&match.id===id)) return false;
   const removed=new Set([id]);
   if (state?.tid===tid && Object.hasOwn(state.results,id)) {
-    const matches=new Map();
-    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
-    // History is in dependency order. A later round can depend on several earlier matches.
-    for (const matchId of state.history) {
-      if(matches.get(matchId).deps.some(dep=>removed.has(dep)))removed.add(matchId);
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+    const selectedRound=Number(id.split('-')[0]);
+    for(const key of state.history.slice(state.history.indexOf(id)+1)){
+      if(key.startsWith('g'))continue;
+      const round=Number(key.split('-')[0]);
+      if(id.startsWith('g') || id==='3rd' || key==='3rd' || round>selectedRound)removed.add(key);
     }
     for (const matchId of removed)delete state.results[matchId];
     state.history=state.history.filter(matchId=>!removed.has(matchId));
@@ -660,6 +662,54 @@ function deleteResult({tid,id}) {
   return true;
 }
 
+// Archived tournaments retain match IDs and participants, but no bracket.
+function affectedResults(tid,id) {
+  const removed=new Set([id]);
+  const games=E.log.filter(m=>m.t===tid);
+  if(state?.tid===tid && Object.hasOwn(state.results,id)){
+    const matches=new Map();
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
+    for(const key of state.history){
+      if(matches.get(key).deps.some(parent=>removed.has(parent)))removed.add(key);
+    }
+    return [...removed].map(key=>({id:key,...matches.get(key),...state.results[key]}));
+  }
+  const bronze=games.find(m=>m.id==='3rd');
+  for(const game of games){
+    if(game.id.startsWith('g'))continue;
+    if(id.startsWith('g'))removed.add(game.id);
+    if(!removed.has(game.id)||game.id==='3rd')continue;
+    const [round,index]=game.id.split('-').map(Number);
+    removed.add((round+1)+'-'+Math.floor(index/2));
+    const loser=game.w===game.a?game.b:game.a;
+    if(bronze && [bronze.a,bronze.b].includes(loser))removed.add('3rd');
+  }
+  return games.filter(m=>removed.has(m.id));
+}
+
+// Compute the replacement in isolation until the admin transaction succeeds.
+function snapshotWithout(tid,id,affected) {
+  const originalState=state,originalElo=E;
+  const removed=new Set(affected.map(m=>m.id));
+  try{
+    state=structuredClone(originalState);
+    E=structuredClone(originalElo);
+    replayEloWithout(m=>m.t===tid&&removed.has(m.id));
+    if(state?.tid===tid){
+      for(const key of removed)delete state.results[key];
+      state.history=state.history.filter(key=>!removed.has(key));
+      if(id.startsWith('g')){
+        state.pairs=null;
+        if(state.tb)delete state.tb[Number(id.slice(1).split('-')[0])];
+      }
+    }
+    return validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+  }finally{
+    state=originalState;
+    E=originalElo;
+  }
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -685,7 +735,7 @@ function applyEvent(kind, data, time, eventId) {
     eloReplay().edits.push({at:E.log.length,name:data.name,value});
     adjustElo(data.name,value);
   } else if (kind === 'delete-result') {
-    if(!deleteResult(data))return false;
+    if(!replayLegacyDeletion(data))return false;
   } else {
     if (!state || data.tid !== state.tid) return false;
     if (kind === 'end') {
@@ -710,7 +760,8 @@ function applyEvent(kind, data, time, eventId) {
       const sc=data.scores;
       if (sc!==null && !(Array.isArray(sc) && sc.length===2 && sc.every(n=>Number.isSafeInteger(n)&&n>=0)
           && sc[0]!==sc[1] && (sc[0]>sc[1]?data.a:data.b)===data.winner)) return false;
-      if(sc && state.target!==undefined && !raliuOdds.finished(sc,state.target))return false;
+      // Historical events include one-point advantage wins. Validate new input in the score form.
+      if(sc && state.target!==undefined && Math.max(...sc)<state.target)return false;
       const matches=new Map();
       validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
       const m=matches.get(data.id);
@@ -724,9 +775,11 @@ function applyEvent(kind, data, time, eventId) {
   prepareBracket();
   return true;
 }
+
 </script>
 <script>
 const journal={
+ unlocked:true,
  start(){ $('sync').textContent='demo local'; $('demo-load').disabled=Boolean(state); },
  admin(task){ return task(); },
  async send(kind,payload){
@@ -857,8 +910,13 @@ function renderHeadToHead(section, log, tournament, names) {
       }else time.textContent='dată necunoscută';
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
       const remove=button('×','result-delete',row,()=>{
-        if(!confirm('ștergi rezultatul '+match.a+' – '+match.b+'?\n\nelo-ul va fi recalculat, iar meciurile eliminatorii care depind de acest rezultat vor fi șterse.'))return;
-        journal.admin(rev=>journal.send('delete-result',{tid:match.t,id:match.id},rev));
+        const affected=affectedResults(match.t,match.id);
+        const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
+        if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
+        journal.admin(async rev=>{
+          const snapshot=snapshotWithout(match.t,match.id,affected);
+          await journal.send('restore',snapshot,rev);
+        });
       });
       remove.type='button';
       remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
@@ -967,6 +1025,7 @@ function renderHistory(view, log, tournament) {
   }
   show();
 }
+
 </script>
 <script>
 const raliuOdds = (() => {
@@ -986,16 +1045,12 @@ const raliuOdds = (() => {
       score.every(n => Number.isSafeInteger(n) && n >= 0);
   }
   function finished([x,y], target) {
-    return Math.max(x,y) >= target && x !== y;
-  }
-  // Internal rally simulation uses a virtual extra point for advantage.
-  function gameFinished([x,y], target) {
     return Math.max(x,y) >= target && Math.abs(x-y) >= 2;
   }
   // Distribution of the next N rallies. At the end of those rallies a tie goes to deuce.
   // Starting at the binomial mode avoids factorials, overflow and recursion.
   function game(x, y, p, target) {
-    if (gameFinished([x,y], target)) return Number(x > y);
+    if (finished([x,y], target)) return Number(x > y);
     const q = 1-p, deuce = p*p / (p*p + q*q), edge = target-1;
     if (Math.min(x,y) >= edge) {
       if (x === y) return deuce;
@@ -1186,7 +1241,7 @@ function eloRender(){
    el('strong',record.e,null,rating);
    el('span',record.c>0?'+'+record.c:record.c<0?'−'+(-record.c):'–',
       record.c>0?'up':record.c<0?'down':'muted',rating);
-   iconButton('trash','șterge din clasament: '+name,item,()=>journal.admin(rev=>journal.send('remove',{name},rev)));
+   if(journal.unlocked)iconButton('trash','șterge din clasament: '+name,item,()=>journal.admin(rev=>journal.send('remove',{name},rev)));
   });
  }
  const tools=el('div',null,'elo-tools',layout);
@@ -1197,6 +1252,7 @@ function eloRender(){
  metric(totals,E.log.length,'meciuri');
  if(rows.length)metric(totals,rows[0][1].e,'elo maxim');
  el('p','toți jucătorii pornesc de la 1000 elo. diferența de scor influențează punctele câștigate.',null,about);
+ if(!journal.unlocked)return;
  const manage=el('details',null,'surface elo-management',tools);
  el('summary','gestionează elo',null,manage);
  const form=el('form',null,'elo-form',manage);
@@ -1222,6 +1278,7 @@ function eloRender(){
   journal.admin(rev=>journal.send('reset',{},rev));
  });
 }
+
 </script>
 <script>
 // Eight virtual head-to-head matches anchor sparse records to the Elo estimate.
@@ -1256,7 +1313,8 @@ function titleSampler(tournament,elo){
       for(const {a,b,id} of remaining){
         const w=winner(a,b);
         const loserScore=Math.floor(random()*target);
-        sim.results[id]={winner:w,scores:w===a?[target,loserScore]:[loserScore,target]};
+        const winnerScore=Math.max(target,loserScore+2);
+        sim.results[id]={winner:w,scores:w===a?[winnerScore,loserScore]:[loserScore,winnerScore]};
       }
       sim.tb={...tournament.tb};
       const qualifiers=[];
@@ -1553,7 +1611,7 @@ else if(a&&b){
   const score=read();
   if(!isDeuce(score))return;
   if(advantage.value===score[0]+':'+k){
-   score[k]+=1;
+   score[k]+=2;
    win(players[k],score);
   }else{
    advantage.value=score[0]+':'+k;
@@ -1564,6 +1622,7 @@ else if(a&&b){
  const equal=button('egal','',points,()=>{
   const score=read();
   if(!isDeuce(score)||!advantage.value)return;
+  fields.forEach(field=>field.value=String(Number(field.value)+1));
   advantage.value='';
   update();
  });
@@ -1616,7 +1675,12 @@ else if(a&&b){
   e.preventDefault();
   const score=read();
   if(!raliuOdds.validScore(score)||!raliuOdds.finished(score,target)){
-   msg.textContent='primul la '+target+', fără egalitate.';
+   msg.textContent='primul la '+target+', cu minimum două puncte diferență.';
+   return;
+  }
+  const high=Math.max(...score),low=Math.min(...score);
+  if(high!==Math.max(target,low+2)){
+   msg.textContent='meciul s-ar fi încheiat mai devreme. verifică scorul.';
    return;
   }
   win(score[0]>score[1]?a:b,score);
@@ -1627,6 +1691,7 @@ else el('p',(a||'în așteptare')+' vs. '+(b||'în așteptare'),null,card)}
 let drafts={};
 function draftScope(){return JSON.stringify(state?[state.tid||null,state.players,state.groups]:null)}
 function clearDrafts(){drafts={};document.querySelectorAll('#board input[data-k]').forEach(i=>i.value='')}
+
 </script>
 <script>
 // ---- backup: validează înainte să schimbe ceva ----
@@ -1682,18 +1747,29 @@ function validateBackup(d,matches=new Map()){
   check(Array.isArray(T.pairs)&&T.pairs.length===size/2&&T.pairs.every(p=>Array.isArray(p)&&p.length===2&&name(p[0])&&(p[1]===null||name(p[1]))),'tablou invalid');
   const seeded=T.pairs.flat().filter(n=>n!==null);
   check(unique(seeded)&&seeded.length===qualified.length&&seeded.every(n=>qualified.includes(n)),'calificați incorecți');
-  let pairs=T.pairs,round=0,deps=groupIds.slice();
+  let pairs=T.pairs,round=0,parents=[];
   while(pairs.length){
    const next=[],roundIds=[];
-   pairs.forEach(([a,b],i)=>{const id=round+'-'+i;if(round===0&&b===null){next.push(a);return}roundIds.push(id);next.push(add(id,a,b,deps))});
-   let third=false;
-   if(pairs.length===2&&!(round===0&&pairs.some(p=>p[1]===null))){
-    third=true;const losers=pairs.map(([a,b],i)=>next[i]?(next[i]===a?b:a):undefined);
+   pairs.forEach(([a,b],i)=>{
+    const id=round+'-'+i;
+    if(round===0&&b===null){
+     next.push(a);
+     roundIds.push(null);
+     return;
+    }
+    const deps=round===0?groupIds:parents.slice(2*i,2*i+2).filter(Boolean);
+    next.push(add(id,a,b,deps));
+    roundIds.push(id);
+   });
+   if(pairs.length===2&&roundIds.every(Boolean)){
+    const losers=pairs.map(([a,b],i)=>next[i]?(next[i]===a?b:a):undefined);
     add('3rd',losers[0],losers[1],roundIds);
    }
    if(pairs.length===1)break;
-   deps=roundIds.concat(third?['3rd']:[]);pairs=[];
-   for(let i=0;i<next.length;i+=2)pairs.push(next.slice(i,i+2));round++;
+   parents=roundIds;
+   pairs=[];
+   for(let i=0;i<next.length;i+=2)pairs.push(next.slice(i,i+2));
+   round++;
   }
  }
  const seen=new Set();
@@ -1708,8 +1784,9 @@ try{validateBackup(d)}catch(err){return no('backup invalid: '+err.message+'.')}
 const T=d.tournament,L=d.elo;
 m.replaceChildren();const c=el('article',null,'',m);el('strong','backup din '+(d.saved?new Date(d.saved).toLocaleString('ro'):'dată necunoscută'),null,c);
 el('p',(T?'turneu: '+T.players.length+' jucători, '+Object.keys(T.results).length+' rezultate':'fără turneu activ')+' • elo: '+Object.keys(L.r).length+' jucători',null,c);
-el('p','restaurarea înlocuiește turneul și elo-ul de acum'+' din acest demo.','error',c);
+el('p','restaurarea înlocuiește turneul și elo-ul de acum'+', inclusiv pentru ceilalți conectați.','error',c);
 const r=el('div',null,'row',c);button('restaurează','primary',r,()=>journal.admin(async rev=>{if(await journal.send('restore',{app:'raliu',v:1,tournament:T,elo:L},rev)){clearDrafts();m.replaceChildren();el('p','restaurat ✓','badge',m)}}));button('anulează','',r,()=>m.replaceChildren())}}
+
 </script>
 <script>
 const $=id=>document.getElementById(id),names=$('names'),key='raliu-demo-tournament-v2';

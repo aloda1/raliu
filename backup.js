@@ -51,18 +51,29 @@ function validateBackup(d,matches=new Map()){
   check(Array.isArray(T.pairs)&&T.pairs.length===size/2&&T.pairs.every(p=>Array.isArray(p)&&p.length===2&&name(p[0])&&(p[1]===null||name(p[1]))),'tablou invalid');
   const seeded=T.pairs.flat().filter(n=>n!==null);
   check(unique(seeded)&&seeded.length===qualified.length&&seeded.every(n=>qualified.includes(n)),'calificați incorecți');
-  let pairs=T.pairs,round=0,deps=groupIds.slice();
+  let pairs=T.pairs,round=0,parents=[];
   while(pairs.length){
    const next=[],roundIds=[];
-   pairs.forEach(([a,b],i)=>{const id=round+'-'+i;if(round===0&&b===null){next.push(a);return}roundIds.push(id);next.push(add(id,a,b,deps))});
-   let third=false;
-   if(pairs.length===2&&!(round===0&&pairs.some(p=>p[1]===null))){
-    third=true;const losers=pairs.map(([a,b],i)=>next[i]?(next[i]===a?b:a):undefined);
+   pairs.forEach(([a,b],i)=>{
+    const id=round+'-'+i;
+    if(round===0&&b===null){
+     next.push(a);
+     roundIds.push(null);
+     return;
+    }
+    const deps=round===0?groupIds:parents.slice(2*i,2*i+2).filter(Boolean);
+    next.push(add(id,a,b,deps));
+    roundIds.push(id);
+   });
+   if(pairs.length===2&&roundIds.every(Boolean)){
+    const losers=pairs.map(([a,b],i)=>next[i]?(next[i]===a?b:a):undefined);
     add('3rd',losers[0],losers[1],roundIds);
    }
    if(pairs.length===1)break;
-   deps=roundIds.concat(third?['3rd']:[]);pairs=[];
-   for(let i=0;i<next.length;i+=2)pairs.push(next.slice(i,i+2));round++;
+   parents=roundIds;
+   pairs=[];
+   for(let i=0;i<next.length;i+=2)pairs.push(next.slice(i,i+2));
+   round++;
   }
  }
  const seen=new Set();

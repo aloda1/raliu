@@ -104,6 +104,54 @@ const journal = (() => {
       if(pending){pendingStatus();scheduleRetry()}
     }
   }
+  // On a fresh device, walk backwards only as far as the last complete snapshot.
+  // Immutable sequence numbers let the live listener pick up concurrent writes.
+  async function bootstrap(store){
+    const events=store.collection(db,'raliu_events');
+    const pageSize=64;
+    const tail=[];
+    let cursor=null,base=null;
+    while(!base){
+      const filters=[store.orderBy('seq','desc'),store.limit(pageSize)];
+      if(pending)filters.push(store.where('seq','<=',pending.expected));
+      if(cursor)filters.push(store.startAfter(cursor));
+      const page=await store.getDocsFromServer(store.query(events,...filters));
+      for(const doc of page.docs){
+        const event=doc.data();
+        if(event.kind==='restore'){
+          try{
+            const data=validateBackup(JSON.parse(event.payload));
+            if(data.tournament&&!data.tournament.tid)data.tournament.tid=doc.id;
+            base={state:data.tournament,elo:data.elo,revision:event.seq};
+            break;
+          }catch(error){console.warn('copie invalidă',error.message)}
+        }
+        tail.push({event,id:doc.id});
+      }
+      if(page.size<pageSize)break;
+      cursor=page.docs.at(-1);
+    }
+    if(!base){
+      const [ratings,tour]=await Promise.all(['elo/ratings','tournament/current'].map(path=>store.getDocFromServer(store.doc(db,path))));
+      base={elo:ratings.exists()?JSON.parse(ratings.data().s):{r:{},log:[]},
+            state:tour.exists()?JSON.parse(tour.data().s):null,revision:0};
+      if(base.state&&!base.state.tid)base.state.tid='legacy';
+    }
+    state=base.state;E=base.elo;revision=base.revision;
+    prepareBracket();
+    for(const {event,id} of tail.reverse()){
+      if(event.seq!==revision+1)throw Error('istoric incomplet');
+      replay(event,id);
+      revision=event.seq;
+    }
+    confirmed={state:structuredClone(state),elo:structuredClone(E)};
+    saveCheckpoint();
+  }
+  function replay(event,id){
+    try{
+      applyEvent(event.kind,event.kind==='restore'?JSON.parse(event.payload):event.payload,event.time.toMillis(),id);
+    }catch(error){console.warn('eveniment respins',id,error.message)}
+  }
   async function start() {
     if(connecting||unsubscribe)return;
     connecting=true;ready=false;
@@ -119,28 +167,18 @@ const journal = (() => {
       api=store;authApi=identity;
       const app=sdk.getApps()[0]||sdk.initializeApp({projectId:'raliu-ae011',authDomain:'raliu-ae011.firebaseapp.com',apiKey:'AIzaSyDzskQc2sr-FoD45U9lZa3HX67vuVhUUbk'});
       auth=identity.getAuth(app);db=store.getFirestore(app);
-      let baselineE,baselineT;
-      const constraints=[store.orderBy('seq')];
-      if(saved){
-        constraints.push(store.startAfter(saved.revision));
-      }else{
-        const [ratings,tour]=await Promise.all(['elo/ratings','tournament/current'].map(path=>store.getDocFromServer(store.doc(db,path))));
-        baselineE=ratings.exists()?JSON.parse(ratings.data().s):{r:{},log:[]};
-        baselineT=tour.exists()?JSON.parse(tour.data().s):null;
-      }
-      let first=!saved;
-      const stream=store.query(store.collection(db,'raliu_events'),...constraints);
+      if(!saved)await bootstrap(store);
+      const stream=store.query(store.collection(db,'raliu_events'),store.orderBy('seq'),store.startAfter(revision));
       unsubscribe=store.onSnapshot(stream,{includeMetadataChanges:true},snapshot=>{
         if(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites){ready=false;if(pending)pendingStatus();else status('se sincronizează…');return}
-        const previousRevision=first?-1:revision;
-        if(first){E=structuredClone(baselineE);state=structuredClone(baselineT);if(state&&!state.tid)state.tid='legacy';prepareBracket();revision=0;first=false}
-        else restoreConfirmed();
+        const previousRevision=revision;
+        restoreConfirmed();
         let acknowledged=false, nextRevision=revision;
         for(const change of snapshot.docs){
           const event=change.data();
           if(event.seq<=nextRevision)continue;
-          if(event.seq!==nextRevision+1){ready=false;status('istoric incomplet • reîncarcă pagina');if(confirmed)paint();else first=true;return}
-          try {applyEvent(event.kind,event.kind==='restore'?JSON.parse(event.payload):event.payload,event.time.toMillis(),change.id)} catch(error){console.warn('eveniment respins',change.id,error.message)}
+          if(event.seq!==nextRevision+1){ready=false;status('istoric incomplet • reîncarcă pagina');paint();return}
+          replay(event,change.id);
           nextRevision=event.seq;
         }
         revision=nextRevision;
@@ -177,39 +215,39 @@ const journal = (() => {
     }
     // Authenticated operations keep the original server-confirmed behavior.
     if(!ready||busy||sending||pending||!navigator.onLine){if(pending)pendingStatus();else status('așteaptă sincronizarea înainte de a salva');return false}
-    if(kind==='delete-result'&&!E.log.some(match=>match.t===payload.tid&&match.id===payload.id)){
-      status('rezultatul nu mai există');return false;
-    }
     busy=true;status('se salvează…');
     try {
+      const body=kind==='restore'?JSON.stringify(payload):payload;
+      if(typeof body==='string'&&new TextEncoder().encode(body).length>1048000)
+        throw Error('istoricul depășește limita unui document firebase');
       const ref=api.doc(api.collection(db,'raliu_events')),head=api.doc(db,'raliu_sync/head');
       await api.runTransaction(db,async tx=>{
         const current=await tx.get(head);
         const seq=current.exists()?current.data().seq:0;
         if(seq!==expected)throw Error('scorul s-a schimbat • verifică înainte să reîncerci');
-        tx.set(ref,{seq:seq+1,kind,payload:kind==='restore'?JSON.stringify(payload):payload,time:api.serverTimestamp()});
+        tx.set(ref,{seq:seq+1,kind,payload:body,time:api.serverTimestamp()});
         tx.set(head,{seq:seq+1,id:ref.id});
       });
-      if(revision===expected){
-        ready=false;
-        if(kind==='delete-result'){
-          restoreConfirmed();
-          if(applyEvent(kind,payload,Date.now(),ref.id)){
-            revision=expected+1;
-            confirmed={state:structuredClone(state),elo:structuredClone(E)};
-            saveCheckpoint();
-            paint();
-            status('salvat online ✓');
-          }
-        }
-      }
+      if(revision===expected)ready=false;
       return true;
     } catch(error){alert(error.message);status('acțiune nesalvată');return false}
     finally{busy=false}
   }
+  let unlocked=false;
+  async function toggleAdmin(){
+    if(unlocked){
+      unlocked=false;
+      $('bm').replaceChildren();
+      refresh();
+      await authApi.signOut(auth);
+    }else await admin(()=>{unlocked=true;refresh()});
+  }
   async function admin(task) {
     if(!ready||!auth||pending||sending||busy){if(pending)pendingStatus();else status('așteaptă sincronizarea');return}
     const expected=revision;
+    if(unlocked&&auth.currentUser?.uid===adminUid){
+      try{return await task(expected)}catch(error){alert(error.message);return}
+    }
     const dialog=$('admin-login'), form=$('admin-form');
     if(dialog.open)return;
     form.reset();$('admin-error').textContent='';
@@ -223,11 +261,11 @@ const journal = (() => {
         if(expected!==revision||pending||sending)throw Error('datele s-au schimbat • reîncearcă');
         if(dialog.open){dialog.close();await task(expected)}
       }catch(error){if(dialog.open)$('admin-error').textContent=error.code||error.message;else alert(error.message)}
-      finally{form.reset();submit.disabled=false;if(auth.currentUser)await authApi.signOut(auth)}
+      finally{form.reset();submit.disabled=false;if(!unlocked&&auth.currentUser)await authApi.signOut(auth)}
     };
   }
   window.addEventListener('online',()=>{if(!unsubscribe)void start();else if(pending){pendingStatus();void flush()}});
   window.addEventListener('offline',()=>{ready=false;if(pending)pendingStatus();else status('fără internet • modificările locale pot aștepta sincronizarea')});
-  return {start,send,admin};
+  return {start,send,admin,toggleAdmin,get unlocked(){return unlocked}};
 })();
 

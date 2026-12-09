@@ -23,16 +23,18 @@ function drawQualifiers(qualifiers,tid) {
   return seed(qualifiers, random);
 }
 
-function deleteResult({tid,id}) {
+// Keep the original cascade for replaying already committed deletion events.
+function replayLegacyDeletion({tid,id}) {
   if (typeof tid!=='string' || typeof id!=='string' ||
       !E.log.some(match=>match.t===tid&&match.id===id)) return false;
   const removed=new Set([id]);
   if (state?.tid===tid && Object.hasOwn(state.results,id)) {
-    const matches=new Map();
-    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
-    // History is in dependency order. A later round can depend on several earlier matches.
-    for (const matchId of state.history) {
-      if(matches.get(matchId).deps.some(dep=>removed.has(dep)))removed.add(matchId);
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+    const selectedRound=Number(id.split('-')[0]);
+    for(const key of state.history.slice(state.history.indexOf(id)+1)){
+      if(key.startsWith('g'))continue;
+      const round=Number(key.split('-')[0]);
+      if(id.startsWith('g') || id==='3rd' || key==='3rd' || round>selectedRound)removed.add(key);
     }
     for (const matchId of removed)delete state.results[matchId];
     state.history=state.history.filter(matchId=>!removed.has(matchId));
@@ -61,6 +63,54 @@ function deleteResult({tid,id}) {
   return true;
 }
 
+// Archived tournaments retain match IDs and participants, but no bracket.
+function affectedResults(tid,id) {
+  const removed=new Set([id]);
+  const games=E.log.filter(m=>m.t===tid);
+  if(state?.tid===tid && Object.hasOwn(state.results,id)){
+    const matches=new Map();
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
+    for(const key of state.history){
+      if(matches.get(key).deps.some(parent=>removed.has(parent)))removed.add(key);
+    }
+    return [...removed].map(key=>({id:key,...matches.get(key),...state.results[key]}));
+  }
+  const bronze=games.find(m=>m.id==='3rd');
+  for(const game of games){
+    if(game.id.startsWith('g'))continue;
+    if(id.startsWith('g'))removed.add(game.id);
+    if(!removed.has(game.id)||game.id==='3rd')continue;
+    const [round,index]=game.id.split('-').map(Number);
+    removed.add((round+1)+'-'+Math.floor(index/2));
+    const loser=game.w===game.a?game.b:game.a;
+    if(bronze && [bronze.a,bronze.b].includes(loser))removed.add('3rd');
+  }
+  return games.filter(m=>removed.has(m.id));
+}
+
+// Compute the replacement in isolation until the admin transaction succeeds.
+function snapshotWithout(tid,id,affected) {
+  const originalState=state,originalElo=E;
+  const removed=new Set(affected.map(m=>m.id));
+  try{
+    state=structuredClone(originalState);
+    E=structuredClone(originalElo);
+    replayEloWithout(m=>m.t===tid&&removed.has(m.id));
+    if(state?.tid===tid){
+      for(const key of removed)delete state.results[key];
+      state.history=state.history.filter(key=>!removed.has(key));
+      if(id.startsWith('g')){
+        state.pairs=null;
+        if(state.tb)delete state.tb[Number(id.slice(1).split('-')[0])];
+      }
+    }
+    return validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+  }finally{
+    state=originalState;
+    E=originalElo;
+  }
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -86,7 +136,7 @@ function applyEvent(kind, data, time, eventId) {
     eloReplay().edits.push({at:E.log.length,name:data.name,value});
     adjustElo(data.name,value);
   } else if (kind === 'delete-result') {
-    if(!deleteResult(data))return false;
+    if(!replayLegacyDeletion(data))return false;
   } else {
     if (!state || data.tid !== state.tid) return false;
     if (kind === 'end') {
@@ -111,7 +161,8 @@ function applyEvent(kind, data, time, eventId) {
       const sc=data.scores;
       if (sc!==null && !(Array.isArray(sc) && sc.length===2 && sc.every(n=>Number.isSafeInteger(n)&&n>=0)
           && sc[0]!==sc[1] && (sc[0]>sc[1]?data.a:data.b)===data.winner)) return false;
-      if(sc && state.target!==undefined && !raliuOdds.finished(sc,state.target))return false;
+      // Historical events include one-point advantage wins. Validate new input in the score form.
+      if(sc && state.target!==undefined && Math.max(...sc)<state.target)return false;
       const matches=new Map();
       validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
       const m=matches.get(data.id);

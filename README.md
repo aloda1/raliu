@@ -14,7 +14,7 @@ the root entry is `index.html`. serve this directory as a static site to use the
 
 the live app keeps the existing firebase connection, authorization, event replay, and storage keys. changes made there can sync to the live tournament. browser storage is specific to the origin, so the existing site keeps access to its browser cache when the redesign runs at the same origin. use `preview.html` to test with separate data.
 
-deploy the bundled `firestore.rules` to the live project before enabling deletion there. deletion uses an administrator-only journal event. clients need the updated site to replay that event, so refresh open copies when rolling it out.
+deploy the bundled `firestore.rules` to the live project before enabling deletion there. deletion writes a validated administrator-only restore snapshot. fresh devices replay from the latest snapshot. the snapshot must fit in one firestore document. unlock elo and backup controls in settings for the current page session. run `node regression.test.cjs` to check bracket deletion, scoring and undo. clients need the updated site to replay that event, so refresh open copies when rolling it out.
 
 historical entries replayed from the firebase journal retain their recorded points target and manual elo edits. older imported or baseline snapshots can lack this metadata. for affected matches with no recoverable target, recalculation uses 11 points, and legacy ratings are reconstructed from the stored deltas and final ratings.
 

@@ -64,7 +64,7 @@ else if(a&&b){
   const score=read();
   if(!isDeuce(score))return;
   if(advantage.value===score[0]+':'+k){
-   score[k]+=1;
+   score[k]+=2;
    win(players[k],score);
   }else{
    advantage.value=score[0]+':'+k;
@@ -75,6 +75,7 @@ else if(a&&b){
  const equal=button('egal','',points,()=>{
   const score=read();
   if(!isDeuce(score)||!advantage.value)return;
+  fields.forEach(field=>field.value=String(Number(field.value)+1));
   advantage.value='';
   update();
  });
@@ -127,7 +128,12 @@ else if(a&&b){
   e.preventDefault();
   const score=read();
   if(!raliuOdds.validScore(score)||!raliuOdds.finished(score,target)){
-   msg.textContent='primul la '+target+', fără egalitate.';
+   msg.textContent='primul la '+target+', cu minimum două puncte diferență.';
+   return;
+  }
+  const high=Math.max(...score),low=Math.min(...score);
+  if(high!==Math.max(target,low+2)){
+   msg.textContent='meciul s-ar fi încheiat mai devreme. verifică scorul.';
    return;
   }
   win(score[0]>score[1]?a:b,score);

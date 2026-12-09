@@ -30,7 +30,8 @@ function titleSampler(tournament,elo){
       for(const {a,b,id} of remaining){
         const w=winner(a,b);
         const loserScore=Math.floor(random()*target);
-        sim.results[id]={winner:w,scores:w===a?[target,loserScore]:[loserScore,target]};
+        const winnerScore=Math.max(target,loserScore+2);
+        sim.results[id]={winner:w,scores:w===a?[winnerScore,loserScore]:[loserScore,winnerScore]};
       }
       sim.tb={...tournament.tb};
       const qualifiers=[];

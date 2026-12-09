@@ -17,7 +17,8 @@ function routeTab(){
 }
 let tab = routeTab();
 function tabs(){
- $('bk').hidden=tab!=='h';
+ $('bk').hidden=tab!=='h'||!journal.unlocked;
+ if($('admin-toggle'))$('admin-toggle').textContent=journal.unlocked?'ieși din administrare':'acces administrator';
  const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];
  $('page-title').textContent=title;
  document.title='raliu · '+title;
@@ -58,6 +59,13 @@ const settingsToggle=$('settings-toggle'),settingsMenu=$('settings-menu');
 function settingsOpen(open){
  settingsMenu.hidden=!open;
  settingsToggle.setAttribute('aria-expanded',String(open));
+}
+if(journal.toggleAdmin){
+ const login=button('acces administrator','',settingsMenu,()=>{
+  settingsOpen(false);
+  journal.toggleAdmin();
+ });
+ login.id='admin-toggle';
 }
 settingsToggle.onclick=()=>settingsOpen(settingsMenu.hidden);
 document.addEventListener('click',e=>{if(!$('settings-control').contains(e.target))settingsOpen(false)});
