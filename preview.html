@@ -1,0 +1,1779 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+<title>raliu · turneu</title>
+<script>
+(() => {
+  let theme='system';
+  try {
+    const saved=localStorage.getItem('raliu-demo-theme');
+    if(saved==='light'||saved==='dark')theme=saved;
+  } catch {}
+  const media=window.matchMedia('(prefers-color-scheme: dark)');
+  document.documentElement.dataset.theme=theme;
+  window.addEventListener('DOMContentLoaded',()=>{
+    const control=document.getElementById('theme-control');
+    const toggle=document.getElementById('theme-toggle');
+    const menu=document.getElementById('theme-menu');
+    const options=[...menu.querySelectorAll('button[data-theme-value]')];
+    function sync(){
+      document.documentElement.dataset.theme=theme;
+      toggle.dataset.icon=(theme==='dark'||(theme==='system'&&media.matches))?'moon':'sun';
+      options.forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.themeValue===theme)));
+    }
+    function open(value){
+      menu.hidden=!value;
+      toggle.setAttribute('aria-expanded',String(value));
+    }
+    toggle.addEventListener('click',()=>open(menu.hidden));
+    options.forEach(option=>option.addEventListener('click',()=>{
+      theme=option.dataset.themeValue;
+      try {localStorage.setItem('raliu-demo-theme',theme)} catch {}
+      sync();open(false);toggle.focus();
+    }));
+    document.addEventListener('click',e=>{if(!control.contains(e.target))open(false)});
+    control.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();open(false);toggle.focus()}});
+    control.addEventListener('focusout',e=>{if(e.relatedTarget&&!control.contains(e.relatedTarget))open(false)});
+    media.addEventListener('change',sync);
+    sync();
+  });
+})();
+
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#f4f4f6, #121214);
+  --surface: light-dark(#fff, #1d1d20);
+  --inset: light-dark(#f1f1f4, #29292e);
+  --input: light-dark(#f8f8fa, #262629);
+  --line: light-dark(#dedee5, #36363c);
+  --muted: light-dark(#595962, #b0b0bb);
+  --ink: light-dark(#19191c, #f8f8fa);
+  --glass: light-dark(#f8f8fbed, #17171aee);
+  --accent-fill: light-dark(#d7f493, #c8ec7d);
+  --accent-ink: #1c2909;
+  --accent-text: light-dark(#3c5907, #d0ef95);
+  --accent-soft: light-dark(#ecf6d9, #303824);
+  --positive: light-dark(#365a13, #c2e78f);
+  --danger: light-dark(#a52535, #ffa1ad);
+  --shape: 19px;
+  --shadow: light-dark(0 1px 2px #19191c08, 0 1px 2px #0003);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 85px; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button, select, summary { cursor: pointer; }
+button:disabled { cursor: default; opacity: .48; }
+button, input, textarea, select, summary, a { -webkit-tap-highlight-color: transparent; }
+:where(button, input, textarea, select, summary, a):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+a { color: inherit; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 680; letter-spacing: -.035em; line-height: 1.1; }
+h1 { font-size: clamp(32px, 5vw, 46px); }
+h2 { font-size: 21px; }
+h3 { font-size: 17px; }
+p { color: var(--muted); line-height: 1.5; }
+small, .muted, .badge { color: var(--muted); font-size: .82rem; }
+.icon { width: 20px; height: 20px; flex: none; vertical-align: middle; }
+.sr-only, .skip-link:not(:focus) {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link:focus {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  z-index: 20;
+  padding: 10px 14px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--glass);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+}
+.app-bar, main { width: min(100% - 48px, 980px); margin-inline: auto; }
+.app-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 67px;
+  gap: 12px;
+}
+.brand {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 9px;
+  font-size: 24px;
+  font-weight: 740;
+  letter-spacing: -.065em;
+  text-decoration: none;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--surface);
+}
+.brand-mark .icon { width: 23px; height: 23px; }
+.app-nav, .segmented {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.app-nav a, .segmented button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: .9rem;
+  font-weight: 640;
+  color: var(--muted);
+  background: transparent;
+  transition: background-color .15s, color .15s;
+}
+.app-nav .icon { width: 17px; height: 17px; }
+.app-nav [aria-current="page"], .segmented [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.app-nav [aria-current="page"] .icon { color: var(--accent-text); }
+.header-actions { display: flex; justify-content: end; align-items: center; gap: 7px; min-width: 0; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--inset);
+  font-weight: 630;
+  transition: background-color .15s, border-color .15s, transform .15s;
+}
+@media (hover: hover) {
+  button:not(:disabled):hover, .app-nav a:hover { border-color: var(--muted); }
+}
+button:not(:disabled):active { transform: scale(.98); }
+button.primary { color: var(--accent-ink); background: var(--accent-fill); border-color: transparent; }
+.icon-button, .theme-toggle { padding: 0; width: 44px; flex: none; }
+.theme-toggle { width: 49px; gap: 1px; }
+.theme-toggle svg { width: 19px; height: 19px; }
+.theme-toggle .theme-chevron { width: 13px; height: 13px; }
+.theme-toggle .theme-moon, .theme-toggle[data-icon="moon"] .theme-sun { display: none; }
+.theme-toggle[data-icon="moon"] .theme-moon { display: block; }
+.theme-control { position: relative; }
+.theme-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  min-width: 155px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 26px #0002;
+}
+.theme-menu button { width: 100%; justify-content: space-between; border: 0; background: transparent; text-align: left; }
+.theme-menu button[aria-pressed="true"] { background: var(--inset); color: var(--accent-text); }
+.preferences { min-width: 215px; }
+.odds-switch { white-space: nowrap; gap: 10px; }
+.odds-track { display: flex; align-items: center; flex: none; width: 35px; height: 21px; padding: 3px; border-radius: 20px; background: var(--muted); }
+.odds-track::before { content: ""; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .18s ease; }
+.odds-switch[aria-checked="true"] .odds-track { background: var(--accent-fill); border: 1px solid var(--accent-text); padding: 2px; }
+.odds-switch[aria-checked="true"] .odds-track::before { background: var(--accent-ink); transform: translateX(14px); }
+#sync { color: var(--muted); font-size: .72rem; text-align: right; overflow-wrap: anywhere; }
+#sync:empty { display: none; }
+#sync:has(button) { position: absolute; top: 100%; right: 12px; padding: 8px; max-width: min(340px, 94vw); border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+#sync button { margin: 4px 0 0 6px; min-height: 36px; }
+main { padding: 28px 0 42px; }
+.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 19px; }
+.surface {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: var(--shape);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.section-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.section-heading .icon { color: var(--muted); }
+.setup-grid, .elo-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.setup-grid { align-items: stretch; }
+.registration label { display: block; margin-bottom: 8px; color: var(--muted); }
+input, textarea, select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--input);
+  font-size: max(16px, 1em);
+}
+textarea { display: block; width: 100%; min-height: 130px; resize: vertical; }
+#count { margin-top: 9px; }
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.field-row label { font-weight: 550; }
+#target { width: 69px; text-align: center; font-variant-numeric: tabular-nums; }
+.setup-actions, .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.setup-actions { justify-content: flex-end; margin-top: 12px; }
+.setup-actions .error { margin-right: auto; }
+.error, .danger, .down { color: var(--danger); }
+.error:empty { display: none; }
+.up { color: var(--positive); }
+.tournament-overview { margin-bottom: 12px; }
+.metrics { display: flex; flex-wrap: wrap; gap: 12px; }
+.metric { flex: 1 1 76px; min-width: 0; padding: 9px 10px; border-radius: 10px; background: var(--inset); }
+.metric strong { display: block; font-size: clamp(22px, 4vw, 31px); line-height: 1.16; font-variant-numeric: tabular-nums; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.metric span { color: var(--muted); font-size: .82rem; }
+.tournament-actions { margin-top: 12px; }
+.tournament-actions .odds-switch { margin-left: auto; }
+.champion { margin-bottom: 12px; }
+.champion .metric:first-child { background: var(--accent-soft); color: var(--accent-text); }
+.live-slot { margin-bottom: 12px; }
+.match-card { overflow-wrap: anywhere; }
+.match-card.now { border-color: var(--muted); }
+.match-card > .badge { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 650; }
+.match-card.now > .badge::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent-text); }
+.match-card > p { margin: 8px 0 10px; }
+.match-players, .match-card .scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.player { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.match-players .player { display: flex; flex-direction: column; gap: 4px; min-height: 53px; width: 100%; padding: 8px 6px; text-align: center; }
+.match-players .player:disabled { opacity: 1; background: var(--surface); border-color: transparent; }
+.match-players .player strong { font-size: clamp(15px, 4.5vw, 21px); line-height: 1.12; }
+.deuce-price { display: inline-flex; gap: 4px; align-items: center; font-size: .8rem; color: var(--muted); }
+.deuce-price .icon { width: 13px; height: 13px; }
+.adv-mark { color: var(--accent-text); }
+.score-entry > .badge { display: block; margin: 7px 0 5px; }
+.score-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.score-stepper button { width: 44px; padding: 0; height: 54px; font-size: 21px; touch-action: manipulation; }
+.score-stepper button:first-child { border-radius: 11px 0 0 11px; }
+.score-stepper button:last-child { border-radius: 0 11px 11px 0; }
+.score-stepper input { width: 100%; height: 54px; padding: 2px; border-radius: 0; border-inline: 0; text-align: center; font-weight: 680; font-size: clamp(20px, 5.2vw, 31px); font-variant-numeric: tabular-nums; appearance: textfield; }
+.score-stepper input::-webkit-inner-spin-button, .score-stepper input::-webkit-outer-spin-button { appearance: none; }
+.save-score { grid-column: 1 / -1; justify-self: end; min-width: min(100%, 170px); }
+.deuce-panel { margin-top: 12px; padding: 10px; border-radius: 12px; background: var(--inset); }
+.deuce-panel p { margin-bottom: 6px; }
+.advantage-controls { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.advantage-controls button { padding: 4px; overflow-wrap: anywhere; }
+.board-heading { margin: 23px 0 10px; }
+.group-grid, .bracket { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+.bracket { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.group-card h2 { font-size: 18px; margin-bottom: 6px; }
+details summary { min-height: 40px; padding: 8px 0; font-weight: 650; }
+details:not([open]) summary { min-height: 28px; padding-bottom: 0; }
+.forecast { margin-top: 12px; }
+.forecast-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(55px,.7fr) 58px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.forecast-row strong { text-align: right; font-variant-numeric: tabular-nums; }
+meter { width: 100%; height: 13px; accent-color: var(--accent-text); }
+meter::-webkit-meter-bar { background: var(--inset); border: 0; }
+meter::-webkit-meter-optimum-value { background: var(--accent-text); }
+table { width: 100%; border-collapse: collapse; table-layout: auto; margin: 6px 0; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 5px; border-bottom: 1px solid var(--line); text-align: center; }
+th { color: var(--muted); font-size: .77rem; font-weight: 660; }
+td:first-child, th:first-child { text-align: left; overflow-wrap: anywhere; }
+tr.winner { background: var(--accent-soft); }
+.fixture { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.fixture-completed { display: block; }
+.fixture-players { display: grid; gap: 2px; min-width: 0; }
+.fixture-status { max-width: 46%; color: var(--muted); text-align: right; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.rh .match-card { padding: 8px 0; border-top: 1px solid var(--line); }
+.match-card > .result-pair { margin-top: 5px; }
+.elo-tools { display: grid; gap: 12px; }
+.elo-tools .metrics { margin: 10px 0; gap: 6px; }
+.leaderboard { margin: 10px 0 0; padding: 0; list-style: none; }
+.ranking-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 44px; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ranking-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank-player { min-width: 0; overflow-wrap: anywhere; }
+.rank-player strong, .rank-player span, .rating span { display: block; }
+.rating { text-align: right; font-variant-numeric: tabular-nums; }
+.rating strong { font-size: 23px; line-height: 1.1; letter-spacing: -.04em; }
+.ranking-row:first-child .rating strong { color: var(--accent-text); }
+.rating span { font-size: .8rem; }
+.ranking-row .icon-button { background: transparent; border-color: transparent; color: var(--muted); }
+.elo-form { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(75px,1fr); gap: 8px; }
+.elo-form input, dialog input { display: block; width: 100%; margin-top: 4px; }
+.elo-form button { grid-column: 1/-1; justify-self: start; }
+.elo-management .danger { margin-top: 10px; }
+.empty-state { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 26px 8px; }
+.empty-state .icon { width: 28px; height: 28px; color: var(--muted); }
+.segmented { display: inline-flex; margin-bottom: 16px; }
+.segmented button { min-width: 106px; }
+.head-to-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 10px 0; }
+.head-to-head select { width: 100%; text-overflow: ellipsis; }
+.head-score { font-size: clamp(16px,4vw,29px); letter-spacing: -.035em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.h2h-panel { padding: 10px; border-radius: 12px; background: var(--inset); }
+.h2h-bar { display: flex; gap: 3px; }
+.h2h-bar strong { flex-basis: 0; min-width: 3ch; text-align: center; padding: 2px 4px; border-radius: 8px; color: var(--accent-ink); background: var(--accent-fill); font-variant-numeric: tabular-nums; }
+.h2h-bar strong:nth-child(2) { color: var(--surface); background: var(--muted); }
+.h2h-legend { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
+.h2h-legend span:last-child { text-align: right; }
+.h2h-empty { color: var(--muted); }
+.history-content > .metric { width: fit-content; min-width: 114px; }
+.results-heading { margin: 18px 0 7px; }
+.result-line { --result-side: clamp(52px, 16%, 128px); display: grid; grid-template-columns: var(--result-side) minmax(0,1fr) var(--result-side); align-items: center; gap: clamp(3px, 1.5vw, 12px); padding: 7px 0; border-bottom: 1px solid var(--line); }
+.result-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,max-content) minmax(0,1fr); align-items: center; gap: clamp(5px, 1.5vw, 14px); }
+.result-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.result-name-a { text-align: right; }
+.result-score { display: grid; grid-template-columns: minmax(2ch,1fr) auto minmax(2ch,1fr); text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 660; }
+.result-score > span:first-child { text-align: right; }
+.result-score > span:nth-child(3) { text-align: left; }
+.result-score > span { max-inline-size: min(17ch, 18vw); overflow-wrap: anywhere; }
+.result-score > .result-no-score { grid-column: 2; text-align: center; color: var(--muted); }
+.result-winner { color: var(--accent-text); }
+.result-line time { display: grid; justify-items: start; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.result-delete { justify-self: end; width: 44px; padding: 0; font-size: 24px; line-height: 1; color: var(--danger); }
+.history-more { margin-top: 10px; }
+.summary-filter { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.summary-filter select { min-width: 0; }
+.history-metrics { margin-bottom: 10px; }
+.backup { margin-top: 12px; }
+.backup p { margin: 7px 0 10px; }
+dialog { width: min(420px,calc(100% - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: var(--shape); background: var(--surface); color: var(--ink); }
+dialog::backdrop { background: #0007; }
+dialog label { display: block; margin: 10px 0; }
+dialog p:not(:empty) { margin: 10px 0; color: var(--danger); }
+.demo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 11px; margin: 0 0 12px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+.demo-tools button { margin-left: auto; }
+@media (max-width: 730px) {
+  .app-header { backdrop-filter: none; }
+  .app-bar, main { width: calc(100% - 28px); }
+  .app-bar { grid-template-columns: minmax(0,1fr) auto; min-height: 58px; }
+  .app-nav {
+    position: fixed;
+    left: 50%; bottom: max(8px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(360px, calc(100% - 24px));
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    background: var(--glass);
+    border-radius: 18px;
+    backdrop-filter: blur(15px);
+    box-shadow: 0 3px 14px #0002;
+  }
+  .app-nav a { flex-direction: column; gap: 2px; min-height: 44px; font-size: .77rem; padding: 4px 6px; }
+  .app-nav .icon { width: 18px; height: 18px; }
+  .header-actions { grid-column: 2; grid-row: 1; }
+  #sync { max-width: 145px; line-height: 1.25; }
+  main { padding: 20px 0 max(83px, calc(74px + env(safe-area-inset-bottom))); }
+  .page-heading { margin-bottom: 13px; }
+  .setup-grid, .elo-layout, .group-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .bracket { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .setup-actions button, .save-score { width: 100%; }
+  .surface { padding: 14px; border-radius: 15px; }
+  .metrics { gap: 5px; }
+  .tournament-overview .metric { flex-basis: 61px; padding: 7px 6px; }
+  .tournament-actions .odds-switch { margin-left: 0; }
+}
+@media (max-width: 440px) {
+  .bracket { grid-template-columns: minmax(0,1fr); }
+  .result-line time { font-size: .68rem; }
+  .result-line .result-pair { gap: 4px; }
+  .result-line .result-score { font-size: 16px; }
+  .summary-table th, .summary-table td { padding-inline: 3px; }
+  .field-row { padding-block: 8px; }
+  .score-stepper button { height: 48px; }
+  .score-stepper input { height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#content">mergi la conținut</a>
+<header class="app-header">
+  <div class="app-bar">
+    <a class="brand" href="#turneu" aria-label="raliu, turneu"><span class="brand-mark"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6h7a4 4 0 0 1 0 8H5m7 0 4 4"/><circle cx="19" cy="6" r="1" fill="currentColor"/></svg></span>raliu</a>
+    <nav class="app-nav" aria-label="navigare principală">
+  <a id="tt" href="#turneu" aria-current="page"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v6a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v5m-4 0h8"/></svg><span>turneu</span></a>
+  <a id="te" href="#elo"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 16v-4m6 4V8m6 8V4"/></svg><span>elo</span></a>
+  <a id="th" href="#istoric"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span>istoric</span></a>
+</nav>
+    <div class="header-actions">
+      <div id="sync" role="status"></div>
+      <div class="theme-control" id="settings-control">
+        <button type="button" class="icon-button" id="settings-toggle" aria-label="setări" aria-expanded="false" aria-controls="settings-menu"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
+        <div id="settings-menu" class="theme-menu preferences" hidden>
+          <button type="button" id="quick-winner" class="odds-switch" role="switch" aria-checked="false" title="permite alegerea câștigătorului fără scor">câștigător rapid <span class="odds-track" aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <div class="theme-control" id="theme-control">
+<button type="button" id="theme-toggle" class="theme-toggle" aria-label="schimbă tema" aria-expanded="false" aria-controls="theme-menu">
+<svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+<svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/></svg>
+<svg class="theme-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+</button>
+<div class="theme-menu" id="theme-menu" role="group" aria-label="temă" hidden>
+<button type="button" data-theme-value="system" aria-pressed="false">sistem</button>
+<button type="button" data-theme-value="light" aria-pressed="false">luminoasă</button>
+<button type="button" data-theme-value="dark" aria-pressed="false">întunecată</button>
+</div>
+</div>
+    </div>
+  </div>
+</header>
+<main id="content" tabindex="-1">
+<div class="page-heading"><h1 id="page-title">turneu</h1></div>
+<div class="demo-tools"><span>demo local</span><button id="demo-load" type="button">încarcă un exemplu</button></div>
+<div id="tour">
+<section id="setup" aria-label="turneu nou">
+  <div class="setup-grid">
+    <div class="surface registration">
+      <div class="section-heading"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2m1-14a3 3 0 0 1 0 6m2 3a3 3 0 0 1 3 3v2"/></svg><h2>înscrieri</h2></div>
+      <label for="names">scrie câte un nume pe fiecare rând.</label>
+      <textarea id="names" rows="5" spellcheck="false" autocomplete="off"></textarea>
+      <div id="count" class="muted" aria-live="polite"></div>
+    </div>
+    <div class="surface rules">
+      <div class="section-heading"><svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h14m-9-12v4m5 1v4m-6 1v4"/></svg><h2>reguli de joc</h2></div>
+      <div class="field-row">
+        <label for="target">primul la câte puncte?</label>
+        <input id="target" type="number" min="2" step="1" value="11" required inputmode="numeric">
+      </div>
+      <div class="field-row">
+        <label for="adv">avansează din fiecare grupă</label>
+        <select id="adv">
+          <option value="2">primii 2</option>
+          <option value="1">doar primul</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="setup-actions">
+    <div role="alert" id="error" class="error"></div>
+    <button class="primary" id="start">amestecă și începe <svg class="icon " aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+  </div>
+</section>
+<div id="board"></div>
+</div>
+<div id="eloview" hidden>
+</div>
+<div id="historyview" hidden>
+</div>
+<section id="bk" class="surface backup" hidden>
+<h2>copie de siguranță
+</h2><p>salvează turneul și elo-ul într-un fișier sau restaurează dintr-un fișier.</p>
+<div class="row">
+<button id="bx">descarcă backup
+</button>
+<button id="bi">restaurează din fișier…
+</button>
+</div>
+<input type="file" id="bf" accept="application/json,.json" hidden>
+<div id="bm" role="alert">
+</div>
+</section>
+
+</main>
+<dialog id="admin-login">
+<form id="admin-form">
+<h2>acces administrator</h2>
+<label>email<input id="admin-email" type="email" required autocomplete="username"></label>
+<label>parolă<input id="admin-password" type="password" required autocomplete="current-password"></label>
+<p role="alert" id="admin-error"></p>
+<button type="button" id="admin-cancel">anulează</button>
+<button type="submit" class="primary">confirmă</button>
+</form>
+</dialog>
+<script>
+const uiIcons = {
+  "brand": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 18V6h7a4 4 0 0 1 0 8H5m7 0 4 4\"/><circle cx=\"19\" cy=\"6\" r=\"1\" fill=\"currentColor\"/></svg>",
+  "trophy": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 4h10v6a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v5m-4 0h8\"/></svg>",
+  "chart": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h16M6 16v-4m6 4V8m6 8V4\"/></svg>",
+  "clock": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg>",
+  "options": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 7h3m4 0h9M4 17h9m4 0h3\"/><circle cx=\"9\" cy=\"7\" r=\"2\"/><circle cx=\"15\" cy=\"17\" r=\"2\"/></svg>",
+  "users": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3 19v-2a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2m1-14a3 3 0 0 1 0 6m2 3a3 3 0 0 1 3 3v2\"/></svg>",
+  "settings": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 7h14M5 12h14M5 17h14m-9-12v4m5 1v4m-6 1v4\"/></svg>",
+  "next": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14m-5-5 5 5-5 5\"/></svg>",
+  "undo": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10\"/></svg>",
+  "star": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z\"/></svg>",
+  "trash": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7\"/></svg>",
+  "lock": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6\" y=\"10\" width=\"12\" height=\"10\" rx=\"2\"/><path d=\"M9 10V7a3 3 0 0 1 6 0v3\"/></svg>",
+  "close": "<svg class=\"icon \" aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg>"
+};
+function icon(name) {
+ const template = document.createElement('template');
+ template.innerHTML = uiIcons[name];
+ return template.content.firstElementChild;
+}
+function iconButton(name, label, parent, action) {
+ const control = button(null, 'icon-button', parent, action);
+ control.append(icon(name));
+ control.setAttribute('aria-label', label);
+ control.title = label;
+ return control;
+}
+function metric(parent, value, label) {
+ const tile = el('div', null, 'metric', parent);
+ el('strong', value, null, tile);
+ el('span', label, null, tile);
+ return tile;
+}
+function emptyState(parent, symbol, title, description) {
+ const panel = el('div', null, 'empty-state', parent);
+ panel.append(icon(symbol));
+ el('h3', title, null, panel);
+ el('p', description, null, panel);
+}
+
+const playerNameKey = name => name.trim().toLocaleLowerCase('ro');
+
+function renderMatchResult(parent, a, b, winner, scores) {
+ const row = el('div', null, 'result-pair', parent);
+ const winnerKey = playerNameKey(winner);
+ const aWon = playerNameKey(a) === winnerKey;
+ const bWon = playerNameKey(b) === winnerKey;
+
+ function name(text, side, won) {
+  const player = el(won ? 'strong' : 'span', text,
+    'result-name result-name-' + side + (won ? ' result-winner' : ''), row);
+  player.title = text;
+  if (won) el('span', ' (câștigător)', 'sr-only', player);
+ }
+
+ name(a, 'a', aWon);
+ const score = el('span', null, 'result-score', row);
+ if (Array.isArray(scores) && scores.length === 2) {
+  el('span', scores[0], aWon ? 'result-winner' : null, score);
+  el('span', '-', null, score);
+  el('span', scores[1], bWon ? 'result-winner' : null, score);
+ } else {
+  el('span', '–', 'result-no-score', score).setAttribute('aria-hidden', 'true');
+  el('span', 'scor neînregistrat', 'sr-only', score);
+ }
+ name(b, 'b', bWon);
+}
+</script>
+<script>
+// Replay only known operations. Public events never provide a rating or a snapshot.
+function safePlayer(n) {
+  return typeof n === 'string' && n.length > 0 && n.trim() === n &&
+    !Object.hasOwn(Object.prototype, n) && n !== 'prototype';
+}
+
+function prepareBracket() {
+  if (!state || state.groups.length < 2 || state.pairs || !gdone()) return;
+  const qualifiers = [];
+  for (let gi = 0; gi < state.groups.length; gi++) {
+    const rows = table(gi);
+    if (rows.tie) return;
+    qualifiers.push(...rows.slice(0,state.adv).map(r => ({n:r.n,g:gi})));
+  }
+  state.pairs = drawQualifiers(qualifiers,state.tid);
+}
+
+function drawQualifiers(qualifiers,tid) {
+  // The same tournament must produce the same shuffle on every phone.
+  let seedValue = 7;
+  for (const c of String(tid)) seedValue = (Math.imul(seedValue,31) + c.charCodeAt(0)) >>> 0;
+  const random = () => ((seedValue = (Math.imul(seedValue,1664525)+1013904223) >>> 0) / 4294967296);
+  return seed(qualifiers, random);
+}
+
+function deleteResult({tid,id}) {
+  if (typeof tid!=='string' || typeof id!=='string' ||
+      !E.log.some(match=>match.t===tid&&match.id===id)) return false;
+  const removed=new Set([id]);
+  if (state?.tid===tid && Object.hasOwn(state.results,id)) {
+    const matches=new Map();
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
+    // History is in dependency order. A later round can depend on several earlier matches.
+    for (const matchId of state.history) {
+      if(matches.get(matchId).deps.some(dep=>removed.has(dep)))removed.add(matchId);
+    }
+    for (const matchId of removed)delete state.results[matchId];
+    state.history=state.history.filter(matchId=>!removed.has(matchId));
+    if(id.startsWith('g')){
+      state.pairs=null;
+      if(state.tb)delete state.tb[Number(id.slice(1).split('-')[0])];
+    }
+  } else {
+    const tournamentMatches=E.log.filter(match=>match.t===tid);
+    const rounds=tournamentMatches.filter(match=>/^\d+-/.test(match.id));
+    const lastRound=rounds.reduce((max,match)=>Math.max(max,Number(match.id.split('-')[0])),-1);
+    const highest=rounds.filter(match=>Number(match.id.split('-')[0])===lastRound);
+    const bronze=tournamentMatches.some(match=>match.id==='3rd');
+    const finalRound=bronze&&highest.length===1 ? lastRound : lastRound+1;
+    const selectedRound=Number(id.split('-')[0]);
+    for(const match of tournamentMatches){
+      if(match.id.startsWith('g'))continue;
+      const round=Number(match.id.split('-')[0]);
+      if(id.startsWith('g') ||
+         (id==='3rd' && round===finalRound) ||
+         (Number.isInteger(selectedRound) && (round>selectedRound ||
+          (match.id==='3rd' && selectedRound<finalRound))))removed.add(match.id);
+    }
+  }
+  replayEloWithout(match=>match.t===tid&&removed.has(match.id));
+  return true;
+}
+
+function applyEvent(kind, data, time, eventId) {
+  if (!data || typeof data !== 'object') return false;
+  if (kind === 'start') {
+    const {players,sizes,adv,target=11}=data;
+    if (!raliuOdds.validTarget(target)) return false;
+    if(state || !Array.isArray(players) || !Array.isArray(sizes) || !sizes.length ||
+       !sizes.every(n=>Number.isSafeInteger(n) && n>=2) || sizes.reduce((a,b)=>a+b,0)!==players.length ||
+       ![1,2].includes(adv) || !players.every(safePlayer) ||
+       new Set(players.map(n=>n.toLocaleLowerCase('ro'))).size!==players.length) return false;
+    let offset=0;
+    const groups=sizes.map(n=>{const group=players.slice(offset,offset+n);offset+=n;return group});
+    state = {tid:eventId,players,groups,adv,results:{},history:[],pairs:null};
+    if(data.target!==undefined)state.target=target;
+  } else if (kind === 'restore') {
+    validateBackup(data);
+    state=data.tournament; E=data.elo;
+  } else if (kind === 'reset') {
+    E={r:{},log:[]};
+  } else if (kind === 'set' || kind === 'remove') {
+    if (!safePlayer(data.name)) return false;
+    const value=kind==='remove'?null:data.value;
+    if (kind==='set'&&(!Number.isInteger(value)||value<100||value>3000)) return false;
+    eloReplay().edits.push({at:E.log.length,name:data.name,value});
+    adjustElo(data.name,value);
+  } else if (kind === 'delete-result') {
+    if(!deleteResult(data))return false;
+  } else {
+    if (!state || data.tid !== state.tid) return false;
+    if (kind === 'end') {
+      for (const x of E.log) if(x.t===state.tid){
+        if(x.scores===undefined)x.scores=state.results[x.id]?.scores??null;
+        x.target??=state.target??11;
+      }
+      state=null;
+    } else if (kind === 'tie') {
+      const gi=data.group;
+      if (!Number.isInteger(gi) || !state.groups[gi] || !gfin(gi) ||
+          !table(gi).tie?.run.some(r=>r.n===data.name)) return false;
+      state.tb ||= {};
+      (state.tb[gi] ||= []).push(data.name);
+    } else if (kind === 'undo') {
+      if (!state.history.length || state.history.at(-1)!==data.id) return false;
+      state.history.pop(); eloUndo(data.id); delete state.results[data.id];
+      if(data.id.startsWith('g')) {state.pairs=null; if(state.tb) delete state.tb[+data.id.slice(1).split('-')[0]];}
+    } else if (kind === 'score') {
+      if (typeof data.id !== 'string' || !safePlayer(data.winner) || !safePlayer(data.a) || !safePlayer(data.b) ||
+          Object.hasOwn(state.results,data.id) || ![data.a,data.b].includes(data.winner)) return false;
+      const sc=data.scores;
+      if (sc!==null && !(Array.isArray(sc) && sc.length===2 && sc.every(n=>Number.isSafeInteger(n)&&n>=0)
+          && sc[0]!==sc[1] && (sc[0]>sc[1]?data.a:data.b)===data.winner)) return false;
+      if(sc && state.target!==undefined && !raliuOdds.finished(sc,state.target))return false;
+      const matches=new Map();
+      validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
+      const m=matches.get(data.id);
+      if(!m || m.a!==data.a || m.b!==data.b || !m.deps.every(id=>Object.hasOwn(state.results,id)))return false;
+      state.results[data.id]={winner:data.winner,scores:sc};
+      state.history.push(data.id);
+      elo(data.id,data.a,data.b,data.winner,sc,time);
+    } else return false;
+  }
+  if(state && !state.tid)state.tid=eventId;
+  prepareBracket();
+  return true;
+}
+</script>
+<script>
+const journal={
+ start(){ $('sync').textContent='demo local'; $('demo-load').disabled=Boolean(state); },
+ admin(task){ return task(); },
+ async send(kind,payload){
+  const before=structuredClone({state,elo:E});
+  try{
+   if(!applyEvent(kind,payload,Date.now(),crypto.randomUUID()))throw Error('acțiune invalidă');
+  }catch(error){
+   state=before.state;
+   E=before.elo;
+   $('sync').textContent=error.message;
+   return false;
+  }
+  saveDemo();
+  return true;
+ }
+};
+function saveDemo(){
+ try{
+  localStorage.setItem(key,JSON.stringify(state));
+  localStorage.setItem(ek,JSON.stringify(E));
+ }catch{}
+ tabs();
+ journal.start();
+}
+document.getElementById('demo-load').onclick=()=>{
+ if(state)return;
+ const players=['ana','teodor','mara','radu','daria','vlad'];
+ const time=Date.now();
+ const tid=crypto.randomUUID();
+ applyEvent('start',{players,sizes:[3,3],adv:2,target:11},time,tid);
+ state.groups.forEach((group,gi)=>{
+  for(const {a,b,id} of order(gi)){
+   applyEvent('score',{tid,id,a,b,winner:a,scores:[11,5+Number(id.at(-1))]},time,crypto.randomUUID());
+  }
+ });
+ saveDemo();
+};
+
+</script>
+<script>
+let historyPair = ['', ''];
+let historyLimit = 5;
+
+let historyMode = 'meciuri';
+let summaryPlayer = '';
+
+function historyNames(log) {
+  const names = new Map();
+  for (const match of log) {
+    for (const name of [match.a, match.b]) names.set(playerNameKey(name), name);
+  }
+  return new Map([...names].sort((a,b)=>a[1].localeCompare(b[1],'ro')));
+}
+
+function renderHeadToHead(section, log, tournament, names) {
+  historyPair = historyPair.map(key => names.has(key) ? key : '');
+
+  el('h2', 'meciuri directe', null, section);
+  const row = el('div', null, 'head-to-head', section);
+  const score = el('strong', 'vs.', 'head-score');
+  score.setAttribute('aria-live', 'polite');
+  const selects = historyPair.map((key, index) => {
+    if (index === 1) row.append(score);
+    const select = el('select', null, null, row);
+    select.setAttribute('aria-label', index ? 'al doilea jucător' : 'primul jucător');
+    el('option', index ? 'al doilea jucător' : 'primul jucător', null, select).value = '';
+    for (const [value, label] of names) el('option', label, null, select).value = value;
+    select.value = key;
+    select.onchange = () => {
+      const other = 1 - index;
+      if (select.value && select.value === historyPair[other]) historyPair[other] = historyPair[index];
+      historyPair[index] = select.value;
+      historyLimit = 5;
+      update();
+    };
+    return select;
+  });
+
+  const matchCount = metric(section, log.length, 'total meciuri');
+  const panel = el('div', null, 'h2h-panel', section);
+  const bar = el('div', null, 'h2h-bar', panel);
+  bar.setAttribute('aria-hidden', 'true');
+  const segments = selects.map(() => el('strong', null, null, bar));
+  const empty = el('span', 'niciun meci direct', 'h2h-empty', panel);
+  const legend = el('div', null, 'h2h-legend', panel);
+  const labels = selects.map(() => el('span', null, null, legend));
+  el('h2','rezultate','results-heading',section);
+  const list = el('div', null, 'result-list', section);
+  const noMatches = el('p','niciun rezultat pentru această selecție.','muted',section);
+  const more = button('arată mai mult', 'history-more', section, () => {
+    historyLimit += 10;
+    update();
+  });
+  const dates = new Intl.DateTimeFormat('ro-RO', {dateStyle:'short'});
+  const times = new Intl.DateTimeFormat('ro-RO', {timeStyle:'short'});
+  function update() {
+    const wins = [0, 0];
+    const selected = historyPair.filter(Boolean);
+    const comparing = selected.length > 0;
+    const sides = historyPair.map(key => names.get(key) ?? 'ceilalți');
+    const opponentSide = historyPair.indexOf('');
+    function winnerSide(winner) {
+      const side = historyPair.indexOf(winner);
+      return side >= 0 ? side : opponentSide;
+    }
+    const matches = log.filter(match => {
+      const players = [playerNameKey(match.a), playerNameKey(match.b)];
+      return selected.every(key => players.includes(key));
+    }).reverse();
+    for (const match of matches) {
+      const side = winnerSide(playerNameKey(match.w));
+      if (comparing && side >= 0) wins[side]++;
+    }
+    matchCount.hidden = comparing;
+    panel.hidden = !comparing;
+    list.replaceChildren();
+    noMatches.hidden = matches.length > 0;
+    for (const match of matches.slice(0,historyLimit)) {
+      const row = el('div',null,'result-line',list);
+      const date = new Date(match.playedAt);
+      const dated = Number.isSafeInteger(match.playedAt) && Number.isFinite(date.getTime());
+      const active = match.t === tournament?.tid ? tournament?.results?.[match.id] : null;
+      const time=el('time',null,'muted',row);
+      if(dated){
+        time.dateTime=date.toISOString();
+        el('span',dates.format(date),null,time);
+        el('span',times.format(date),null,time);
+      }else time.textContent='dată necunoscută';
+      renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
+      const remove=button('×','result-delete',row,()=>{
+        if(!confirm('ștergi rezultatul '+match.a+' – '+match.b+'?\n\nelo-ul va fi recalculat, iar meciurile eliminatorii care depind de acest rezultat vor fi șterse.'))return;
+        journal.admin(rev=>journal.send('delete-result',{tid:match.t,id:match.id},rev));
+      });
+      remove.type='button';
+      remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
+      remove.title='șterge rezultatul';
+    }
+    more.hidden = matches.length <= historyLimit;
+    selects.forEach((select, index) => { select.value = historyPair[index]; });
+    const total=wins[0]+wins[1];
+    empty.hidden = total > 0;
+    bar.hidden = legend.hidden = total === 0;
+    wins.forEach((count, k) => {
+      segments[k].hidden = count === 0;
+      segments[k].style.flexGrow = count;
+      segments[k].textContent = count;
+      const percent = total ? 100 * count / total : 0;
+      labels[k].textContent = sides[k] + ' · ' +
+        percent.toLocaleString('ro-RO', {maximumFractionDigits: 1}) + '%';
+    });
+    score.textContent = comparing ? wins.join(' – ') : 'vs.';
+    score.setAttribute('aria-label', comparing ? sides[0]+': '+wins[0]+' victorii, '+
+      sides[1]+': '+wins[1]+' victorii' : 'versus');
+  }
+  update();
+}
+
+function renderPlayerSummary(section, log, names) {
+  const label = el('label', 'jucător', 'summary-filter', section);
+  const select = el('select', null, null, label);
+  for (const [key,name] of names) el('option', name, null, select).value = key;
+  if (!names.has(summaryPlayer)) summaryPlayer = names.keys().next().value;
+  select.value = summaryPlayer;
+  const totals=el('div',null,'metrics history-metrics',section);
+  const table = el('table', null, 'summary-table', section);
+  const header = el('tr', null, null, el('thead', null, null, table));
+  for (const title of ['adversar','meciuri','victorii','înfr.','% victorii']) {
+    el('th', title, null, header).scope = 'col';
+  }
+  const body = el('tbody', null, null, table);
+  function addRow(name, games, wins) {
+    const row = el('tr', null, null, body);
+    el('th', name, null, row).scope = 'row';
+    for (const value of [games, wins, games-wins,
+      (wins/games).toLocaleString('ro-RO',{style:'percent',maximumFractionDigits:1})]) {
+      el('td', value, null, row);
+    }
+  }
+  function update() {
+    summaryPlayer = select.value;
+    const opponents = new Map();
+    let games = 0, wins = 0;
+    for (const match of log) {
+      const a = playerNameKey(match.a), b = playerNameKey(match.b);
+      if (a !== summaryPlayer && b !== summaryPlayer) continue;
+      const other = a === summaryPlayer ? b : a;
+      const record = opponents.get(other) ?? {games:0, wins:0};
+      const won = Number(playerNameKey(match.w) === summaryPlayer);
+      record.games++;
+      record.wins += won;
+      opponents.set(other, record);
+      games++;
+      wins += won;
+    }
+    body.replaceChildren();
+    totals.replaceChildren();
+    metric(totals,games,'meciuri');
+    metric(totals,wins,'victorii');
+    metric(totals,(wins/games).toLocaleString('ro-RO',{style:'percent',maximumFractionDigits:1}),'rată de câștig');
+    for (const [key,name] of names) {
+      const record = opponents.get(key);
+      if (record) addRow(name, record.games, record.wins);
+    }
+  }
+  select.onchange = update;
+  update();
+}
+
+function renderHistory(view, log, tournament) {
+  view.replaceChildren();
+  const section = el('section', null, 'surface history', view);
+  section.setAttribute('aria-label','istoric meciuri');
+  if (!log.length) {
+    emptyState(section,'clock','niciun meci înregistrat','meciurile încheiate apar aici.');
+    return;
+  }
+
+  const names = historyNames(log);
+  const nav = el('div', null, 'segmented', section);
+  nav.setAttribute('role','group');
+  nav.setAttribute('aria-label','vizualizare istoric');
+  const content = el('div', null, 'history-content', section);
+  const modes = ['meciuri','sumar'];
+  const buttons = modes.map(mode => button(mode, '', nav, () => {
+    if (historyMode === mode) return;
+    if (mode === 'sumar') summaryPlayer = historyPair.find(Boolean) || summaryPlayer;
+    historyMode = mode;
+    show();
+  }));
+  function show() {
+    buttons.forEach((btn,i) => {
+      const active = historyMode === modes[i];
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    content.replaceChildren();
+    if (historyMode === 'sumar') renderPlayerSummary(content, log, names);
+    else renderHeadToHead(content, log, tournament, names);
+  }
+  show();
+}
+</script>
+<script>
+const raliuOdds = (() => {
+  const locked = 'indisponibil';
+  function ratingChance(first, second) {
+    if (!(first?.g || first?.s) || !(second?.g || second?.s) ||
+        !Number.isFinite(first.e) || !Number.isFinite(second.e)) return null;
+    return 1 / (1 + 10 ** ((second.e - first.e) / 400));
+  }
+  function format(probability, suffix) {
+    const price = Math.min(250, .95 / probability);
+    return price < 1.001 ? locked : price.toFixed(price < 1.01 ? 3 : 2) + suffix;
+  }
+  function validTarget(n) { return Number.isSafeInteger(n) && n >= 2; }
+  function validScore(score) {
+    return Array.isArray(score) && score.length === 2 &&
+      score.every(n => Number.isSafeInteger(n) && n >= 0);
+  }
+  function finished([x,y], target) {
+    return Math.max(x,y) >= target && x !== y;
+  }
+  // Internal rally simulation uses a virtual extra point for advantage.
+  function gameFinished([x,y], target) {
+    return Math.max(x,y) >= target && Math.abs(x-y) >= 2;
+  }
+  // Distribution of the next N rallies. At the end of those rallies a tie goes to deuce.
+  // Starting at the binomial mode avoids factorials, overflow and recursion.
+  function game(x, y, p, target) {
+    if (gameFinished([x,y], target)) return Number(x > y);
+    const q = 1-p, deuce = p*p / (p*p + q*q), edge = target-1;
+    if (Math.min(x,y) >= edge) {
+      if (x === y) return deuce;
+      return x > y ? p + q*deuce : p*deuce;
+    }
+    const need = edge-x, n = need + (edge-y);
+    const mode = Math.floor((n+1)*p);
+    // For exceptionally long games use a normal approximation with continuity correction.
+    if (n*p*q > 1e6) {
+      const scale = Math.sqrt(n*p*q);
+      const tail = threshold => {
+        const z = (threshold - n*p)/scale;
+        const k = 1/(1+.2316419*Math.abs(z));
+        const small = Math.exp(-z*z/2)/Math.sqrt(2*Math.PI) * k *
+          (.31938153+k*(-.356563782+k*(1.781477937+k*(-1.821255978+k*1.330274429))));
+        return z >= 0 ? small : 1-small;
+      };
+      const above = tail(need+.5);
+      return above + deuce*(tail(need-.5)-above);
+    }
+    const outcome = k => k === need ? deuce : Number(k > need);
+    let total = 1, won = outcome(mode), weight = 1;
+    for (let k=mode; k>0; k--) {
+      weight *= k*q/((n-k+1)*p);
+      if (weight < 1e-18) break;
+      total += weight; won += weight*outcome(k-1);
+    }
+    weight=1;
+    for (let k=mode; k<n; k++) {
+      weight *= (n-k)*p/((k+1)*q);
+      if (weight < 1e-18) break;
+      total += weight; won += weight*outcome(k+1);
+    }
+    return Math.min(1,Math.max(0,won/total));
+  }
+  let lastCalibration;
+  function rallyProbability(prior, target) {
+    if (prior === .5) return .5;
+    if (lastCalibration?.prior === prior && lastCalibration.target === target) {
+      return lastCalibration.p;
+    }
+    let low = 0, high = 1;
+    for (let i = 0; i < 48; i++) {
+      const mid = (low + high) / 2;
+      if (game(0, 0, mid, target) < prior) low = mid;
+      else high = mid;
+    }
+    const p = (low + high) / 2;
+    lastCalibration = {prior, target, p};
+    return p;
+  }
+  function calculate(a,b,first,second,score,advantage,target=11) {
+    const closed = {a:locked,b:locked,fav:null};
+    if (!validTarget(target) || (score != null && (!validScore(score) || finished(score,target)))) return closed;
+    const prior = Math.min(.9962,Math.max(.0038,ratingChance(first,second) ?? .5));
+    let probability = prior;
+    if (score && (score[0] || score[1])) {
+      let [x,y] = score;
+      if (x === y && x >= target-1) {
+        if (advantage === '0') x++;
+        if (advantage === '1') y++;
+      }
+      probability=game(x,y,rallyProbability(prior,target),target);
+    }
+    const suffix=score?'x':'';
+    return {a:format(probability,suffix),b:format(1-probability,suffix),
+      fav:Math.abs(probability-.5)<.02?null:probability>.5?a:b};
+  }
+  return {calculate,ratingChance,validScore,validTarget,finished};
+})();
+
+</script>
+<script>
+// ---- elo (separat de turneu, rămâne salvat în browser) ----
+const ek='raliu-demo-elo-v1';let E={r:{},log:[]};try{E=JSON.parse(localStorage.getItem(ek))||E}catch{}
+const nk=n=>Object.keys(E.r).find(k=>k.toLowerCase()===n.toLowerCase())||n;
+function applyEloMatch(match, fixedDelta) {
+ const player=name=>{
+  const key=nk(name);
+  return E.r[key]||(E.r[key]={e:1000,g:0,w:0,c:0});
+ };
+ const a=player(match.a), b=player(match.b), won=match.w===match.a;
+ const target=match.target??11;
+ const margin=match.scores ? Math.min(Math.abs(match.scores[0]-match.scores[1]),target) : 0;
+ const chance=1/(1+10**((b.e-a.e)/400));
+ const delta=fixedDelta??Math.round(32*(1+margin/target)*((won?1:0)-chance));
+ const entry={...match,da:delta,db:-delta,pa:a.c,pb:b.c};
+ a.e+=delta;b.e-=delta;a.g++;b.g++;(won?a:b).w++;a.c=delta;b.c=-delta;
+ return entry;
+}
+
+function eloReplay() {
+ if(E.replay)return E.replay;
+ // Legacy snapshots provide deltas and final ratings, but no rating-edit timeline.
+ const base=structuredClone(E.r), edits=[];
+ const keys=new Map(Object.keys(base).map(key=>[playerNameKey(key),key]));
+ for(let i=E.log.length-1;i>=0;i--){
+  const m=E.log[i];
+  for(const [name,delta,previous] of [[m.a,m.da,m.pa],[m.b,m.db,m.pb]]){
+   const normalized=playerNameKey(name);
+   let key=keys.get(normalized);
+   if(key===undefined){
+    key=name;keys.set(normalized,key);
+    base[key]={e:1000,g:0,w:0,c:0};
+    edits.unshift({at:i+1,name:key,value:null});
+   }else if(base[key].g===0 && base[key].s===1){
+    edits.unshift({at:i+1,name:key,value:base[key].e});
+    delete base[key].s;
+   }
+   const record=base[key];
+   record.e-=delta;
+   record.g=Math.max(0,record.g-1);
+   record.w=Math.min(record.g,Math.max(0,record.w-Number(name===m.w)));
+   record.c=previous;
+  }
+ }
+ return E.replay={base,edits};
+}
+
+function adjustElo(name,value) {
+ const key=nk(name);
+ if(value===null)delete E.r[key];
+ else {
+  const record=E.r[key]||(E.r[key]={g:0,w:0});
+  Object.assign(record,{e:value,s:1,c:0});
+ }
+}
+
+function elo(id,a,b,w,sc,time){
+ eloReplay();
+ E.log.push(applyEloMatch({t:state.tid,id,a,b,w,scores:sc,playedAt:time,target:state.target??11}));
+}
+
+function replayEloWithout(drop) {
+ const {base,edits}=eloReplay();
+ const original=E.log;
+ const replayed=structuredClone(base), previous=structuredClone(base);
+ E.r=replayed;
+ E.log=[];
+ const newEdits=[];
+ let editIndex=0;
+ for(let i=0;i<=original.length;i++){
+  while(edits[editIndex]?.at===i){
+   const {name,value}=edits[editIndex++];
+   adjustElo(name,value);
+   E.r=previous;adjustElo(name,value);E.r=replayed;
+   newEdits.push({at:E.log.length,name,value});
+  }
+  if(i===original.length)break;
+  const m=original[i];
+  const replayMatch=m.t===state?.tid && (m.target===undefined || m.scores===undefined)
+    ? {...m,target:m.target??state.target??11,scores:m.scores??state.results[m.id]?.scores??null}
+    : m;
+  const ratings=[E.r[nk(m.a)]?.e??1000,E.r[nk(m.b)]?.e??1000];
+  E.r=previous;
+  const unchanged=(E.r[nk(m.a)]?.e??1000)===ratings[0]&&(E.r[nk(m.b)]?.e??1000)===ratings[1];
+  applyEloMatch(replayMatch,m.da);
+  E.r=replayed;
+  if(!drop(m))E.log.push(applyEloMatch(replayMatch,unchanged?m.da:undefined));
+ }
+ E.replay={base,edits:newEdits};
+}
+
+function eloUndo(id){
+ const index=E.log.findLastIndex(match=>match.t===state.tid&&match.id===id);
+ if(index<0)return;
+ const entry=E.log[index];
+ replayEloWithout(match=>match===entry);
+}
+function eloRender(){
+ const view=$('eloview');
+ view.replaceChildren();
+ const rows=Object.entries(E.r).filter(([,record])=>record.g||record.s).sort((a,b)=>b[1].e-a[1].e);
+ const layout=el('div',null,'elo-layout',view);
+ const rankings=el('section',null,'surface rankings',layout);
+ el('h2','clasament',null,rankings);
+ if(!rows.length){
+  emptyState(rankings,'chart','niciun jucător în clasament','rezultatele apar aici după primul meci.');
+ }else{
+  const leaderboard=el('ol',null,'leaderboard',rankings);
+  rows.forEach(([name,record],index)=>{
+   const item=el('li',null,'ranking-row',leaderboard);
+   el('span',index+1,'rank',item);
+   const person=el('div',null,'rank-player',item);
+   el('strong',name,null,person);
+   el('span',record.g+' meciuri · '+record.w+' victorii','muted',person);
+   const rating=el('div',null,'rating',item);
+   el('strong',record.e,null,rating);
+   el('span',record.c>0?'+'+record.c:record.c<0?'−'+(-record.c):'–',
+      record.c>0?'up':record.c<0?'down':'muted',rating);
+   iconButton('trash','șterge din clasament: '+name,item,()=>journal.admin(rev=>journal.send('remove',{name},rev)));
+  });
+ }
+ const tools=el('div',null,'elo-tools',layout);
+ const about=el('section',null,'surface',tools);
+ el('h2','statistici',null,about);
+ const totals=el('div',null,'metrics',about);
+ metric(totals,rows.length,'jucători');
+ metric(totals,E.log.length,'meciuri');
+ if(rows.length)metric(totals,rows[0][1].e,'elo maxim');
+ el('p','toți jucătorii pornesc de la 1000 elo. diferența de scor influențează punctele câștigate.',null,about);
+ const manage=el('details',null,'surface elo-management',tools);
+ el('summary','gestionează elo',null,manage);
+ const form=el('form',null,'elo-form',manage);
+ const name=el('input',null,null,el('label','nume',null,form));
+ const rating=el('input',null,null,el('label','elo',null,form));
+ Object.assign(name,{type:'text',required:true});
+ Object.assign(rating,{type:'number',inputMode:'numeric',min:'100',max:'3000',step:'1',required:true});
+ el('button','setează elo','primary',form);
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const player=name.value.trim(),value=Math.round(+rating.value);
+  if(!player||!value)return;
+  journal.admin(rev=>journal.send('set',{name:player,value},rev));
+ };
+ if(!rows.length)return;
+ const reset=button('resetează elo','danger',manage,()=>{
+  if(!reset.dataset.sure){
+   reset.dataset.sure='1';
+   reset.textContent='confirmă resetarea';
+   setTimeout(()=>{reset.dataset.sure='';reset.textContent='resetează elo'},4000);
+   return;
+  }
+  journal.admin(rev=>journal.send('reset',{},rev));
+ });
+}
+</script>
+<script>
+// Eight virtual head-to-head matches anchor sparse records to the Elo estimate.
+function titleSampler(tournament,elo){
+  const {players,groups,adv,tid,target=11}=tournament;
+  const ratings=new Map(Object.entries(elo.r).map(([n,r])=>[n.toLowerCase(),r.e]));
+  const index=new Map(players.map((n,i)=>[n.toLowerCase(),i]));
+  const wins=players.map(()=>new Float64Array(players.length));
+  for(const match of elo.log){
+    const w=index.get(match.w.toLowerCase());
+    const l=index.get((match.w.toLowerCase()===match.a.toLowerCase()?match.b:match.a).toLowerCase());
+    if(w!==undefined && l!==undefined)wins[w][l]++;
+  }
+  const probabilities=players.map((a,i)=>players.map((b,j)=>{
+    const rating=name=>ratings.get(name.toLowerCase())??1000;
+    const prior=1/(1+10**((rating(b)-rating(a))/400));
+    return (8*prior+wins[i][j])/(8+wins[i][j]+wins[j][i]);
+  }));
+  const ids=new Map(players.map((n,i)=>[n,i]));
+  let seedValue=91;
+  const random=()=>((seedValue=(Math.imul(seedValue,1664525)+1013904223)>>>0)/4294967296);
+  const winner=(a,b)=>random()<probabilities[ids.get(a)][ids.get(b)]?a:b;
+  const remaining=groups.flatMap((group,g)=>fx(group).map(([a,b],i)=>({a,b,id:'g'+g+'-'+i})))
+    .filter(m=>!tournament.results[m.id]);
+  const slots=groups.flatMap((group,g)=>group.slice(0,adv).map(()=>({g})));
+  const draw=!tournament.pairs && groups.length>1
+    ? drawQualifiers(slots.map((slot,i)=>({...slot,n:i+1})),tid) : null;
+  const sim={...tournament,results:{...tournament.results}};
+  return ()=>{
+    let bracket=tournament.pairs;
+    if(!bracket){
+      for(const {a,b,id} of remaining){
+        const w=winner(a,b);
+        const loserScore=Math.floor(random()*target);
+        sim.results[id]={winner:w,scores:w===a?[target,loserScore]:[loserScore,target]};
+      }
+      sim.tb={...tournament.tb};
+      const qualifiers=[];
+      for(let g=0;g<groups.length;g++){
+        let rows=table(g,sim);
+        if(rows.tie){
+          const picks=sim.tb[g]||[];
+          sim.tb[g]=[...picks,...shuffle(rows.tie.run.map(r=>r.n),random)];
+          rows=table(g,sim);
+        }
+        if(groups.length===1)return rows[0].n;
+        qualifiers.push(...rows.slice(0,adv).map(r=>r.n));
+      }
+      bracket=draw.map(pair=>pair.map(slot=>slot===null?null:qualifiers[slot-1]));
+    }
+    for(let round=0;;round++){
+      const advancing=bracket.map(([a,b],i)=>tournament.results[round+'-'+i]?.winner??(b===null?a:winner(a,b)));
+      if(advancing.length===1)return advancing[0];
+      bracket=[];
+      for(let i=0;i<advancing.length;i+=2)bracket.push([advancing[i],advancing[i+1]]);
+    }
+  };
+}
+
+let forecastOpen=false,forecastCache;
+function renderForecast(board,tournament,elo){
+  const panel=el('details',null,'forecast',board);
+  el('summary','predicție câștigător',null,panel);
+  const body=el('div',null,null,panel);
+  panel.open=forecastOpen;
+  async function show(){
+    if(!panel.open || body.hasChildNodes())return;
+    const key=JSON.stringify([tournament,elo.r,elo.log.map(m=>[m.a,m.b,m.w])]);
+    if(forecastCache?.key!==key){
+      body.textContent='se estimează șansele…';
+      const sample=titleSampler(tournament,elo);
+      const counts=new Map(tournament.players.map(n=>[n,0]));
+      const trials=4000;
+      for(let i=0;i<trials;){
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(!panel.isConnected||!panel.open){body.replaceChildren();return}
+        const start=performance.now();
+        do{
+          const name=sample();
+          counts.set(name,counts.get(name)+1);
+          i++;
+        }while(i<trials && performance.now()-start<8);
+      }
+      forecastCache={key,rows:[...counts].sort((a,b)=>b[1]-a[1]).map(([name,n])=>[name,n/trials])};
+    }
+    body.replaceChildren();
+    for(const [name,chance] of forecastCache.rows){
+      const row=el('div',null,'forecast-row',body);
+      el('span',name,null,row);
+      const meter=el('meter',null,null,row);
+      Object.assign(meter,{min:0,max:1,value:chance});
+      meter.setAttribute('aria-label','șanse pentru '+name);
+      el('strong',chance.toLocaleString('ro-RO',{style:'percent',maximumFractionDigits:1}),null,row);
+    }
+  }
+  panel.ontoggle=()=>{if(panel.isConnected){forecastOpen=panel.open;if(panel.open)void show()}};
+  if(panel.open)void show();
+}
+
+</script>
+<script>
+const entries=()=>names.value.split(/\r?\n/).map(n=>n.trim()).filter(Boolean);
+// grupe de ~3: 10 -> 4+3+3, 7 -> 4+3, 12 -> 3+3+3+3
+function sizes(n){let g=Math.max(1,Math.floor(n/3)),base=Math.floor(n/g),extra=n%g;return Array.from({length:g},(_,i)=>base+(i<extra?1:0))}
+function desc(n){let c={};sizes(n).forEach(k=>c[k]=(c[k]||0)+1);return Object.keys(c).sort((a,b)=>b-a).map(k=>c[k]+(c[k]===1?' grupă':' grupe')+' de '+k).join(' + ')}
+function count(){let n=entries().length;$('count').textContent=n+' jucători'+(n>1?' • '+desc(n):'');$('start').disabled=n<2}
+
+function shuffle(list,random=Math.random){for(let i=list.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list}
+function split(players){let bag=shuffle(players.slice());return sizes(players.length).map(k=>bag.splice(0,k))}
+// tabloul eliminatoriu; încearcă să evite meciuri între jucători din aceeași grupă
+function seed(q,random=Math.random){let size=2**Math.ceil(Math.log2(q.length)),best;for(let t=0;t<200;t++){let bag=shuffle(q.slice(),random),pairs=[];for(let i=0;i<size/2;i++)pairs.push([bag.pop(),i<size-q.length?null:bag.pop()]);best=pairs;if(pairs.every(([a,b])=>!b||a.g!==b.g))break}return shuffle(best,random).map(p=>p.map(x=>x&&x.n))}
+let lastTournamentId, lastMatchCount, transitionTimer;
+function updateMatchTransition(){
+ const count=state?.history.length;
+ if(lastTournamentId!==state?.tid || count!==lastMatchCount){
+  clearTimeout(transitionTimer);
+  transitionTimer=undefined;
+  if(state && state.tid===lastTournamentId && count===lastMatchCount+1){
+   transitionTimer=setTimeout(()=>{
+    transitionTimer=undefined;
+    if(tab==='t' && $('board').querySelector('.match-transition'))render();
+   },1000);
+  }
+ }
+ lastTournamentId=state?.tid;
+ lastMatchCount=count;
+}
+
+const letters=i=>String.fromCharCode(65+i);
+const fx=g=>g.flatMap((a,i)=>g.slice(i+1).map(b=>[a,b]));
+const gdone=()=>state.groups.every((g,gi)=>fx(g).every((_,i)=>state.results['g'+gi+'-'+i]));
+// ordinea meciurilor dintr-o grupă: cine tocmai a jucat se odihnește dacă se poate, iar câștigătorul stă cel mai mult
+function order(gi){let g=state.groups[gi],f=fx(g).map(([a,b],i)=>({a,b,i,id:'g'+gi+'-'+i})),seq=f.filter(m=>state.results[m.id]).sort((x,y)=>state.history.indexOf(x.id)-state.history.indexOf(y.id)),rest=f.filter(m=>!state.results[m.id]),gp={};g.forEach(n=>gp[n]=0);seq.forEach(m=>{gp[m.a]++;gp[m.b]++});
+let last=seq[seq.length-1];
+while(rest.length){let lw=last&&state.results[last.id]&&state.results[last.id].winner,score=m=>[m.a,m.b].reduce((t,n)=>t+(last&&(n===last.a||n===last.b)?(n===lw?3:1):0)+gp[n]*.1,0);
+rest.sort((x,y)=>score(x)-score(y)||x.i-y.i);let m=rest.shift();seq.push(m);gp[m.a]++;gp[m.b]++;last=m}
+return seq}
+function table(gi,tournament=state){let g=tournament.groups[gi],t=new Map(g.map(n=>[n,{n,j:0,w:0,d:0,sc:0,beat:[]}]));
+fx(g).forEach(([a,b],i)=>{let r=tournament.results['g'+gi+'-'+i];if(!r)return;let w=r.winner,l=w===a?b:a;t.get(w).w++;t.get(w).j++;t.get(l).j++;t.get(w).beat.push(l);if(r.scores){let d=Math.abs(r.scores[0]-r.scores[1]);t.get(w).d+=d;t.get(l).d-=d;t.get(w).sc++;t.get(l).sc++}});
+let arr=[...t.values()].sort((x,y)=>y.w-x.w||y.d-x.d),K=tournament.groups.length===1?1:tournament.adv,pk=(tournament.tb&&tournament.tb[gi])||[],out=[];out.tie=null;
+for(let i=0,j;i<arr.length;i=j){j=i;while(j<arr.length&&arr[j].w===arr[i].w&&arr[j].d===arr[i].d)j++;let run=arr.slice(i,j);
+if(run.length===2&&(run[0].beat.includes(run[1].n)||run[1].beat.includes(run[0].n))){if(run[1].beat.includes(run[0].n))run.reverse()}
+else if(run.length>1){let p=run.filter(r=>pk.includes(r.n)).sort((x,y)=>pk.indexOf(x.n)-pk.indexOf(y.n)),q=run.filter(r=>!pk.includes(r.n));run=p.concat(q);if(i<K&&j>K&&p.length<K-i)out.tie={run:q,slot:i+p.length+1}}
+out.push(...run)}
+return out}
+const gfin=gi=>fx(state.groups[gi]).every((_,i)=>state.results['g'+gi+'-'+i]);
+
+function crown(board,w,s2){
+ const card=el('section',null,'surface champion');
+ const heading=el('div',null,'section-heading',card);
+ heading.append(icon('trophy'));
+ el('h2','turneu încheiat',null,heading);
+ const podium=el('div',null,'metrics',card);
+ metric(podium,w,'locul 1');
+ if(s2)metric(podium,s2,'locul 2');
+ if(state.results['3rd'])metric(podium,state.results['3rd'].winner,'locul 3');
+ board.prepend(card);
+}
+let showOdds=true;try{showOdds=localStorage.getItem('raliu-demo-odds')!=='0'}catch{}
+function fixture(parent,a,b,status){
+ const row=el('div',null,'fixture',parent);
+ const players=el('div',null,'fixture-players',row);
+ el('span',a,null,players);
+ el('span',b,null,players);
+ el('span',status,'fixture-status',row);
+}
+
+function render(){
+ const d={},focused=document.activeElement?.dataset?.k;
+ document.querySelectorAll('#board input[data-k]').forEach(i=>{if(i.value)d[i.dataset.k]=i.value});
+ drafts=d;render0();
+ if(focused){const field=[...document.querySelectorAll('#board input[data-k]')].find(i=>i.dataset.k===focused);if(field)field.focus()}
+}
+function render0(){updateMatchTransition();let board=$('board');board.replaceChildren();$('setup').hidden=!!state;if(!state){count();return}
+const overview=el('section',null,'surface tournament-overview',board);
+const totals=el('div',null,'metrics',overview);
+let G=state.groups;
+metric(totals,state.players.length,'jucători');
+metric(totals,G.length,'grupe');
+metric(totals,state.target??11,'primul la');
+metric(totals,state.history.length,'meciuri jucate');
+const nav=el('div',null,'row tournament-actions',overview);
+const live=el('section',null,'live-slot',board);
+live.hidden=true;
+live.setAttribute('aria-label','meci curent');
+button('anulează ultimul rezultat','',nav,()=>journal.send('undo',{tid:state.tid,id:state.history.at(-1)})).disabled=!state.history.length;
+let nb=button('turneu nou','',nav,()=>{if(state.history.length&&!nb.dataset.sure){nb.dataset.sure='1';nb.textContent='sigur? apasă din nou';setTimeout(()=>{nb.dataset.sure='';nb.textContent='turneu nou'},4000);return}names.value=state.players.join('\n');journal.send('end',{tid:state.tid})});
+const oddsSwitch=button('cote live','odds-switch',nav,()=>{
+ showOdds=!showOdds;
+ try{localStorage.setItem('raliu-demo-odds',showOdds?'1':'0')}catch{}
+ render();
+ document.getElementById('odds-switch')?.focus({preventScroll:true});
+});
+oddsSwitch.id='odds-switch';
+oddsSwitch.setAttribute('role','switch');
+oddsSwitch.setAttribute('aria-checked',String(showOdds));
+el('span',null,'odds-track',oddsSwitch).setAttribute('aria-hidden','true');
+renderForecast(board,state,E);
+el('h2','faza grupelor','board-heading',board);
+const groupGrid=el('div',null,'group-grid',board);
+let K=G.length===1?1:state.adv,gok=gi=>gfin(gi)&&!table(gi).tie,cur=G.findIndex((g,gi)=>!gok(gi)),done=cur<0;
+G.forEach((g,gi)=>{let s=el('section',null,'surface group-card',groupGrid),rows=table(gi);el('h2','grupa '+letters(gi),null,s);
+let t=el('table',null,'',s),h=el('tr',null,'',el('thead',null,'',t));['jucător','J','V','+/−'].forEach(x=>el('th',x,null,h));
+let tb=el('tbody',null,'',t);rows.forEach((r,i)=>{let tr=el('tr',null,gok(gi)&&G.length>1&&i<K?'winner':'',tb);el('td',r.n,null,tr);el('td',r.j,null,tr);el('td',r.w,null,tr);el('td',r.sc?(r.d>0?'+'+r.d:r.d):'–',null,tr)});
+const schedule=order(gi);
+const played=schedule.filter(m=>state.results[m.id]).length;
+schedule.forEach((m,i)=>{
+ const result=state.results[m.id];
+ if(result){
+  renderMatchResult(el('div',null,'fixture fixture-completed',s),m.a,m.b,result.winner,result.scores);
+ }else if(gi===cur && i===played){
+  live.hidden=false;
+  match(live,m.a,m.b,m.id,'se joacă acum · grupa '+letters(gi)+' · meci '+(i+1));
+  fixture(s,m.a,m.b,'în joc');
+ }else{
+  fixture(s,m.a,m.b,'în așteptare');
+ }
+});
+if(gfin(gi)&&rows.tie){let c=el('article',null,'',s),T=rows.tie;el('small','egalitate','badge',c);el('p','egalitate perfectă între '+T.run.map(r=>r.n).join(', ')+' — alege cine ocupă locul '+T.slot+' în grupă:',null,c);T.run.forEach(r=>button(r.n,'player',c,()=>journal.send('tie',{tid:state.tid,group:gi,name:r.n})))}
+});
+if(!done)return;
+if(G.length===1){crown(board,table(0)[0].n);return}
+if(!state.pairs)return;
+el('h2','faza eliminatorie','board-heading',board);
+const bracket=el('div',null,'bracket',board);
+let pairs=state.pairs,round=0,block=false,nw=false;
+while(pairs.length){let next=[];let rd=el('details',null,'surface rh',bracket);rd.open=true;el('summary',pairs.length===1?'finală':pairs.length===2?'semifinale':pairs.length===4?'sferturi de finală':pairs.length===8?'optimi de finală':'turul '+(round+1),null,rd);
+pairs.forEach(([a,b],i)=>{let id=round+'-'+i,bye=round===0&&b===null,winner;
+if(bye){winner=a;let c=el('article',null,'',rd);el('small','meci '+(i+1),'badge',c);el('p',a+' trece automat în turul următor.',null,c)}
+else if(block && !state.results[id]){
+ const previous=i*2+1;
+ fixture(rd,a||'câștigător meci '+previous,b||'câștigător meci '+(previous+1),'în așteptare');
+}
+else{
+ const active=!state.results[id]&&a&&b&&!nw;
+ if(active){
+  nw=true;
+  live.hidden=false;
+  match(live,a,b,id,'se joacă acum · '+rd.firstChild.textContent+' · meci '+(i+1));
+  fixture(rd,a,b,'în joc');
+ }else match(rd,a,b,id,'meci '+(i+1));
+ winner=state.results[id]?.winner;
+ if(!winner)block=true;
+}
+next.push(winner);if(pairs.length===1&&winner)crown(board,winner,winner===a?b:a)});
+if(pairs.length===2 && !(round===0&&pairs.some(([,b])=>b===null))){
+ const bronze=el('details',null,'surface rh bronze',bracket);
+ bronze.open=true;
+ el('summary','mica finală',null,bronze);
+ if(block){
+  fixture(bronze,'învins semifinala 1','învins semifinala 2','în așteptare');
+ }else{
+  const losers=pairs.map(([a,b],i)=>state.results[round+'-'+i].winner===a?b:a);
+  if(state.results['3rd'])match(bronze,losers[0],losers[1],'3rd','rezultat');
+  else{
+   live.hidden=false;
+   match(live,losers[0],losers[1],'3rd','se joacă acum · mica finală');
+   fixture(bronze,losers[0],losers[1],'în joc');
+   block=true;
+  }
+ }
+}
+if(next.length===1)break;pairs=[];for(let j=0;j<next.length;j+=2)pairs.push(next.slice(j,j+2));round++}}
+</script>
+<script>
+function match(parent,a,b,id,label){let r=state.results[id],card=el('article',null,/^se joacă/.test(label)&&!r?'surface match-card now':'match-card',parent);el('small',label,'badge',card);
+if(!r && a && b && transitionTimer!==undefined){
+ card.classList.add('match-transition');
+ card.firstChild.textContent='urmează în 1 secundă';
+ card.setAttribute('role','status');
+ el('p',a+' – '+b,null,card);
+ return;
+}
+function win(winner,scores){journal.send('score',{tid:state.tid,id,a,b,winner,scores})}
+if(r){
+ renderMatchResult(card,a,b,r.winner,r.scores);
+}
+else if(a&&b){
+ const target=state.target??11;
+ const players=[a,b];
+ const hint=el('p','apasă pe câștigător',null,card);
+ const playerRow=el('div',null,'match-players',card);
+ const buttons=players.map(name=>button(name,'player',playerRow,()=>win(name,null)));
+ const det=el('div',null,'score-entry',card);
+ const scoreLabel=el('small',quickWinner?'sau introdu scorul':'introdu scorul','badge',det);
+ const form=el('form',null,'scores',det);
+ const steppers=[];
+ const fields=players.map((name,k)=>{
+  const group=el('div',null,'score-group',form);
+  const label=el('label','scor pentru '+name,'sr-only',group);
+  const row=el('div',null,'score-stepper',group);
+  function stepButton(delta){
+   const btn=button(delta<0?'−':'+',null,row,()=>{
+    const value=input.valueAsNumber;
+    input.value=String((Number.isNaN(value)?0:value)+delta);
+    const other=fields[1-k];
+    if(other.value===''&&!other.validity.badInput)other.value='0';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+   });
+   btn.type='button';
+   btn.setAttribute('aria-label',(delta<0?'scade':'adaugă')+' un punct pentru '+name);
+   return btn;
+  }
+  const minus=stepButton(-1);
+  const input=el('input',null,null,row);
+  input.id='score-'+id+'-'+k;
+  label.htmlFor=input.id;
+  input.placeholder='0';
+  steppers.push([minus,stepButton(1)]);
+  Object.assign(input,{type:'number',inputMode:'numeric',min:'0',step:'1',required:true});
+  input.dataset.k=JSON.stringify([draftScope(),id,a,b,k]);
+  input.value=drafts[input.dataset.k]||'';
+  return input;
+ });
+ el('button','salvează scorul','primary save-score',form);
+ const panel=el('div',null,'deuce-panel',det);
+ const status=el('p',null,null,panel);
+ status.setAttribute('aria-live','polite');
+ const points=el('div',null,'advantage-controls',panel);
+ const advantage=el('input',null,null,panel);
+ advantage.type='hidden';
+ advantage.dataset.k=JSON.stringify([draftScope(),id,a,b,'advantage']);
+ advantage.value=drafts[advantage.dataset.k]||'';
+ const msg=el('div','','error',det);
+ msg.setAttribute('role','alert');
+ const read=()=>fields.map(f=>f.valueAsNumber);
+ const isDeuce=s=>raliuOdds.validScore(s)&&s[0]===s[1]&&s[0]>=target-1;
+ function point(k){
+  const score=read();
+  if(!isDeuce(score))return;
+  if(advantage.value===score[0]+':'+k){
+   score[k]+=1;
+   win(players[k],score);
+  }else{
+   advantage.value=score[0]+':'+k;
+   update();
+  }
+ }
+ const left=button(a,'',points,()=>point(0));
+ const equal=button('egal','',points,()=>{
+  const score=read();
+  if(!isDeuce(score)||!advantage.value)return;
+  advantage.value='';
+  update();
+ });
+ const right=button(b,'',points,()=>point(1));
+ function update(){
+  const score=read(),empty=fields.every(f=>!f.value&&!f.validity.badInput);
+  fields.forEach((field,k)=>{
+   const blank=!field.value&&!field.validity.badInput;
+   const integer=Number.isSafeInteger(score[k])&&score[k]>=0;
+   steppers[k][0].disabled=!integer||score[k]===0;
+   steppers[k][1].disabled=!blank&&(!integer||score[k]===Number.MAX_SAFE_INTEGER);
+  });
+  const valid=raliuOdds.validScore(score);
+  const tied=isDeuce(score);
+  const token=advantage.value.split(':');
+  if(!tied||token[0]!==String(score[0])||!['0','1'].includes(token[1]))advantage.value='';
+  const side=advantage.value?token[1]:'',hasAdvantage=side!=='';
+  playerRow.classList.toggle('deuce-players',tied);
+  panel.hidden=!tied;
+  scoreLabel.hidden=form.hidden=hasAdvantage;
+  const controls=[left,right];
+  controls.forEach((control,k)=>{
+   control.style.visibility=hasAdvantage&&side!==String(k)?'hidden':'visible';
+   control.textContent=hasAdvantage?'meci '+players[k]:'punct '+players[k];
+  });
+  equal.style.visibility=hasAdvantage?'visible':'hidden';
+  status.textContent=hasAdvantage?'avantaj '+players[Number(side)]:'egalitate • '+score.join(' – ');
+  hint.textContent=empty?(quickWinner?'apasă pe câștigător':'meciul urmează să înceapă'):valid&&raliuOdds.finished(score,target)?'joc încheiat la acest scor':'scor în joc';
+  if(showOdds)hint.textContent+=empty?' • cote înainte de meci':' • cote live';
+  const odds=showOdds?raliuOdds.calculate(a,b,E.r[nk(a)],E.r[nk(b)],empty?null:score,side,target):null;
+  buttons.forEach((btn,k)=>{
+   btn.disabled=!quickWinner||!empty;
+   btn.replaceChildren();
+   el('strong',players[k],null,btn);
+   if(hasAdvantage&&side===String(k))el('span','AD','adv-mark',btn);
+   if(odds){
+    const price=el('span',k?odds.b:odds.a,'deuce-price',btn);
+    if(price.textContent==='indisponibil')price.prepend(icon('lock'));
+    if(odds.fav===players[k]){
+     price.append(icon('star'));
+     price.setAttribute('aria-label',price.textContent+' · favorit');
+    }
+   }
+  });
+  msg.textContent=(!empty&&!valid&&fields.every(f=>f.value||f.validity.badInput))?'introdu puncte întregi, de la zero.':'';
+ }
+ fields.forEach(f=>f.addEventListener('input',()=>{advantage.value='';update()}));
+ update();
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const score=read();
+  if(!raliuOdds.validScore(score)||!raliuOdds.finished(score,target)){
+   msg.textContent='primul la '+target+', fără egalitate.';
+   return;
+  }
+  win(score[0]>score[1]?a:b,score);
+ };
+}
+else el('p',(a||'în așteptare')+' vs. '+(b||'în așteptare'),null,card)}
+
+let drafts={};
+function draftScope(){return JSON.stringify(state?[state.tid||null,state.players,state.groups]:null)}
+function clearDrafts(){drafts={};document.querySelectorAll('#board input[data-k]').forEach(i=>i.value='')}
+</script>
+<script>
+// ---- backup: validează înainte să schimbe ceva ----
+// Validate the complete candidate before restore can mutate or publish state.
+function validateBackup(d,matches=new Map()){
+ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ const integer=x=>Number.isSafeInteger(x);
+ const count=x=>integer(x)&&x>=0;
+ const name=x=>typeof x==='string'&&x.trim()===x&&x.length>0&&!['__proto__','constructor','prototype'].includes(x);
+ const unique=a=>new Set(a).size===a.length;
+ const check=(v,message)=>{if(!v)throw new Error(message)};
+ check(obj(d)&&d.app==='raliu'&&d.v===1,'format necunoscut');
+ const L=d.elo,T=d.tournament;
+ check(obj(L)&&obj(L.r)&&Array.isArray(L.log),'elo invalid');
+ check(L.t===undefined||count(L.t),'data elo invalidă');
+ const keys=Object.keys(L.r);
+ check(keys.every(name)&&unique(keys.map(n=>n.toLocaleLowerCase('ro'))),'nume elo invalide');
+ for(const x of Object.values(L.r))check(obj(x)&&integer(x.e)&&count(x.g)&&count(x.w)&&x.w<=x.g&&integer(x.c)&&(x.s===undefined||x.s===1),'statistici elo invalide');
+ for(const x of L.log)check(obj(x)&&name(x.t)&&typeof x.id==='string'&&/^(g\d+-\d+|\d+-\d+|3rd)$/.test(x.id)&&name(x.a)&&name(x.b)&&x.a!==x.b&&[x.a,x.b].includes(x.w)&&integer(x.da)&&integer(x.db)&&x.da===-x.db&&integer(x.pa)&&integer(x.pb),'istoric elo invalid');
+ check(L.log.every(x=>x.target===undefined||raliuOdds.validTarget(x.target)),'țintă elo invalidă');
+ if(L.replay!==undefined){
+  const replay=L.replay;
+  check(obj(replay)&&obj(replay.base)&&Array.isArray(replay.edits),'cronologie elo invalidă');
+  for(const [key,x] of Object.entries(replay.base)){
+   check(name(key)&&obj(x)&&integer(x.e)&&count(x.g)&&count(x.w)&&x.w<=x.g&&integer(x.c)&&(x.s===undefined||x.s===1),'bază elo invalidă');
+  }
+  check(replay.edits.every((edit,i)=>obj(edit)&&count(edit.at)&&edit.at<=L.log.length&&
+   (i===0||edit.at>=replay.edits[i-1].at)&&name(edit.name)&&(edit.value===null||integer(edit.value))),'ajustări elo invalide');
+ }
+ if(T===null)return d;
+ check(T.target===undefined || raliuOdds.validTarget(T.target),'țintă invalidă');
+ check(obj(T)&&Array.isArray(T.players)&&T.players.length>=2&&T.players.every(name)&&unique(T.players.map(n=>n.toLocaleLowerCase('ro'))),'jucători invalizi');
+ check([1,2].includes(T.adv)&&Array.isArray(T.groups)&&T.groups.length>0&&T.groups.every(g=>Array.isArray(g)&&g.length>=2&&g.every(n=>T.players.includes(n))),'grupe invalide');
+ const members=T.groups.flat();check(unique(members)&&members.length===T.players.length,'grupele nu corespund jucătorilor');
+ check(T.tid===undefined||name(T.tid),'id de turneu invalid');
+ check(obj(T.results)&&Array.isArray(T.history)&&T.history.every(x=>typeof x==='string')&&unique(T.history),'istoric invalid');
+ const ids=Object.keys(T.results);
+ check(ids.length===T.history.length&&T.history.every(id=>Object.hasOwn(T.results,id)),'rezultate lipsă din istoric');
+ for(const r of Object.values(T.results))check(obj(r)&&name(r.winner)&&(r.scores==null||(Array.isArray(r.scores)&&r.scores.length===2&&r.scores.every(count)&&r.scores[0]!==r.scores[1])),'scor invalid');
+ if(T.tb!==undefined){
+  check(obj(T.tb),'departajări invalide');
+  for(const [gi,picks] of Object.entries(T.tb))check(/^(0|[1-9]\d*)$/.test(gi)&&T.groups[+gi]&&Array.isArray(picks)&&unique(picks)&&picks.every(n=>T.groups[+gi].includes(n)),'departajare invalidă');
+ }
+ const groupIds=[];
+ const add=(id,a,b,deps=[])=>{matches.set(id,{a,b,deps});const r=T.results[id];if(r){check(a&&b&&a!==b&&[a,b].includes(r.winner),'câștigător invalid: '+id);if(r.scores)check(r.winner===(r.scores[0]>r.scores[1]?a:b),'scorul nu corespunde câștigătorului: '+id)}return r?.winner};
+ T.groups.forEach((g,gi)=>fx(g).forEach(([a,b],i)=>{const id='g'+gi+'-'+i;groupIds.push(id);add(id,a,b)}));
+ if(T.pairs!=null){
+  check(T.groups.length>1&&groupIds.every(id=>T.results[id]),'tablou înainte de încheierea grupelor');
+  let qualified;
+  const previous=state;
+  try{state=T;qualified=T.groups.flatMap((g,gi)=>{const rows=table(gi);check(!rows.tie,'departajare nerezolvată');return rows.slice(0,T.adv).map(r=>r.n)})}finally{state=previous}
+  const size=2**Math.ceil(Math.log2(qualified.length));
+  check(Array.isArray(T.pairs)&&T.pairs.length===size/2&&T.pairs.every(p=>Array.isArray(p)&&p.length===2&&name(p[0])&&(p[1]===null||name(p[1]))),'tablou invalid');
+  const seeded=T.pairs.flat().filter(n=>n!==null);
+  check(unique(seeded)&&seeded.length===qualified.length&&seeded.every(n=>qualified.includes(n)),'calificați incorecți');
+  let pairs=T.pairs,round=0,deps=groupIds.slice();
+  while(pairs.length){
+   const next=[],roundIds=[];
+   pairs.forEach(([a,b],i)=>{const id=round+'-'+i;if(round===0&&b===null){next.push(a);return}roundIds.push(id);next.push(add(id,a,b,deps))});
+   let third=false;
+   if(pairs.length===2&&!(round===0&&pairs.some(p=>p[1]===null))){
+    third=true;const losers=pairs.map(([a,b],i)=>next[i]?(next[i]===a?b:a):undefined);
+    add('3rd',losers[0],losers[1],roundIds);
+   }
+   if(pairs.length===1)break;
+   deps=roundIds.concat(third?['3rd']:[]);pairs=[];
+   for(let i=0;i<next.length;i+=2)pairs.push(next.slice(i,i+2));round++;
+  }
+ }
+ const seen=new Set();
+ for(const id of T.history){const match=matches.get(id);check(match&&match.deps.every(dep=>seen.has(dep)),'ordre de meciuri invalidă: '+id);seen.add(id)}
+ return d;
+}
+function bk(){const m=$('bm'),no=x=>{m.replaceChildren();el('p',x+' nu s-a schimbat nimic.','error',m)},str=x=>typeof x==='string'&&x.trim()!=='';
+$('bx').onclick=()=>journal.admin(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'raliu',v:1,saved:new Date().toISOString(),tournament:state,elo:E},null,1)],{type:'application/json'}));a.download='raliu-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
+$('bi').onclick=()=>$('bf').click();
+$('bf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let d;try{d=JSON.parse(await f.text())}catch{return no('fișierul nu e un JSON valid.')}
+try{validateBackup(d)}catch(err){return no('backup invalid: '+err.message+'.')}
+const T=d.tournament,L=d.elo;
+m.replaceChildren();const c=el('article',null,'',m);el('strong','backup din '+(d.saved?new Date(d.saved).toLocaleString('ro'):'dată necunoscută'),null,c);
+el('p',(T?'turneu: '+T.players.length+' jucători, '+Object.keys(T.results).length+' rezultate':'fără turneu activ')+' • elo: '+Object.keys(L.r).length+' jucători',null,c);
+el('p','restaurarea înlocuiește turneul și elo-ul de acum'+' din acest demo.','error',c);
+const r=el('div',null,'row',c);button('restaurează','primary',r,()=>journal.admin(async rev=>{if(await journal.send('restore',{app:'raliu',v:1,tournament:T,elo:L},rev)){clearDrafts();m.replaceChildren();el('p','restaurat ✓','badge',m)}}));button('anulează','',r,()=>m.replaceChildren())}}
+</script>
+<script>
+const $=id=>document.getElementById(id),names=$('names'),key='raliu-demo-tournament-v2';
+let state=null;try{state=JSON.parse(localStorage.getItem(key))}catch{}
+function el(tag,txt,cls,parent){let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;if(parent)parent.append(e);return e}
+function button(txt,cls,parent,fn){let b=el('button',txt,cls,parent);b.onclick=fn;return b}
+
+const navigation = [
+ ['t','tour','tt',''],
+ ['e','eloview','te','elo'],
+ ['h','historyview','th','history']
+];
+function routeTab(){return ({'#elo':'e','#istoric':'h'})[location.hash]||'t'}
+let tab = routeTab();
+function tabs(){
+ $('bk').hidden=tab!=='h';
+ const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];
+ $('page-title').textContent=title;
+ document.title='raliu · '+title;
+ for(const [value,view,control] of navigation){
+  $(view).hidden=tab!==value;
+  if(tab===value)$(control).setAttribute('aria-current','page');
+  else $(control).removeAttribute('aria-current');
+ }
+ if(tab==='e')eloRender();
+ else if(tab==='h')renderHistory($('historyview'),E.log,state);
+ else render();
+}
+window.addEventListener('hashchange',()=>{tab=routeTab();tabs();window.scrollTo(0,0)});
+let quickWinner=false;
+try{quickWinner=localStorage.getItem('raliu-demo-quick-winner')==='1'}catch{}
+const quickToggle=$('quick-winner');
+quickToggle.setAttribute('aria-checked',String(quickWinner));
+quickToggle.onclick=()=>{
+ quickWinner=!quickWinner;
+ try{localStorage.setItem('raliu-demo-quick-winner',quickWinner?'1':'0')}catch{}
+ quickToggle.setAttribute('aria-checked',String(quickWinner));
+ if(tab==='t')render();
+};
+
+const settingsToggle=$('settings-toggle'),settingsMenu=$('settings-menu');
+function settingsOpen(open){
+ settingsMenu.hidden=!open;
+ settingsToggle.setAttribute('aria-expanded',String(open));
+}
+settingsToggle.onclick=()=>settingsOpen(settingsMenu.hidden);
+document.addEventListener('click',e=>{if(!$('settings-control').contains(e.target))settingsOpen(false)});
+$('settings-control').addEventListener('focusout',e=>{if(e.relatedTarget&&!$('settings-control').contains(e.relatedTarget))settingsOpen(false)});
+$('settings-control').addEventListener('keydown',e=>{if(e.key==='Escape'){settingsOpen(false);settingsToggle.focus()}});
+
+document.querySelector('.skip-link').addEventListener('click',event=>{
+ event.preventDefault();
+ $('content').focus();
+});
+names.oninput=()=>{$('error').textContent='';count()};
+
+$('start').onclick=()=>{let players=entries();if(new Set(players.map(x=>x.toLocaleLowerCase('ro'))).size!==players.length){$('error').textContent='două nume coincid. adaugă o inițială ca să distingi jucătorii.';return}if(!players.every(safePlayer)){ $('error').textContent='nume invalid';return }
+const target=$('target').valueAsNumber;
+if(!raliuOdds.validTarget(target)){ $('target').reportValidity();return }
+const groups=split(players);journal.send('start',{players:groups.flat(),sizes:groups.map(g=>g.length),target,adv:+$('adv').value})};
+$('admin-cancel').onclick=()=>$('admin-login').close();
+bk();tabs();journal.start();
+
+</script>
+</body>
+</html>
+

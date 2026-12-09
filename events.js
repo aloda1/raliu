@@ -23,6 +23,44 @@ function drawQualifiers(qualifiers,tid) {
   return seed(qualifiers, random);
 }
 
+function deleteResult({tid,id}) {
+  if (typeof tid!=='string' || typeof id!=='string' ||
+      !E.log.some(match=>match.t===tid&&match.id===id)) return false;
+  const removed=new Set([id]);
+  if (state?.tid===tid && Object.hasOwn(state.results,id)) {
+    const matches=new Map();
+    validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
+    // History is in dependency order. A later round can depend on several earlier matches.
+    for (const matchId of state.history) {
+      if(matches.get(matchId).deps.some(dep=>removed.has(dep)))removed.add(matchId);
+    }
+    for (const matchId of removed)delete state.results[matchId];
+    state.history=state.history.filter(matchId=>!removed.has(matchId));
+    if(id.startsWith('g')){
+      state.pairs=null;
+      if(state.tb)delete state.tb[Number(id.slice(1).split('-')[0])];
+    }
+  } else {
+    const tournamentMatches=E.log.filter(match=>match.t===tid);
+    const rounds=tournamentMatches.filter(match=>/^\d+-/.test(match.id));
+    const lastRound=rounds.reduce((max,match)=>Math.max(max,Number(match.id.split('-')[0])),-1);
+    const highest=rounds.filter(match=>Number(match.id.split('-')[0])===lastRound);
+    const bronze=tournamentMatches.some(match=>match.id==='3rd');
+    const finalRound=bronze&&highest.length===1 ? lastRound : lastRound+1;
+    const selectedRound=Number(id.split('-')[0]);
+    for(const match of tournamentMatches){
+      if(match.id.startsWith('g'))continue;
+      const round=Number(match.id.split('-')[0]);
+      if(id.startsWith('g') ||
+         (id==='3rd' && round===finalRound) ||
+         (Number.isInteger(selectedRound) && (round>selectedRound ||
+          (match.id==='3rd' && selectedRound<finalRound))))removed.add(match.id);
+    }
+  }
+  replayEloWithout(match=>match.t===tid&&removed.has(match.id));
+  return true;
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -43,17 +81,19 @@ function applyEvent(kind, data, time, eventId) {
     E={r:{},log:[]};
   } else if (kind === 'set' || kind === 'remove') {
     if (!safePlayer(data.name)) return false;
-    const key=nk(data.name);
-    if (kind === 'remove') delete E.r[key];
-    else {
-      if (!Number.isInteger(data.value) || data.value<100 || data.value>3000) return false;
-      const record=E.r[key] || (E.r[key]={g:0,w:0});
-      Object.assign(record,{e:data.value,s:1,c:0});
-    }
+    const value=kind==='remove'?null:data.value;
+    if (kind==='set'&&(!Number.isInteger(value)||value<100||value>3000)) return false;
+    eloReplay().edits.push({at:E.log.length,name:data.name,value});
+    adjustElo(data.name,value);
+  } else if (kind === 'delete-result') {
+    if(!deleteResult(data))return false;
   } else {
     if (!state || data.tid !== state.tid) return false;
     if (kind === 'end') {
-      for (const x of E.log) if(x.t===state.tid && x.scores===undefined) x.scores=state.results[x.id]?.scores||null;
+      for (const x of E.log) if(x.t===state.tid){
+        if(x.scores===undefined)x.scores=state.results[x.id]?.scores??null;
+        x.target??=state.target??11;
+      }
       state=null;
     } else if (kind === 'tie') {
       const gi=data.group;
@@ -85,3 +125,4 @@ function applyEvent(kind, data, time, eventId) {
   prepareBracket();
   return true;
 }
+

@@ -1,5 +1,5 @@
 const raliuOdds = (() => {
-  const locked = '🔒 indisponibil';
+  const locked = 'indisponibil';
   function ratingChance(first, second) {
     if (!(first?.g || first?.s) || !(second?.g || second?.s) ||
         !Number.isFinite(first.e) || !Number.isFinite(second.e)) return null;
@@ -95,3 +95,4 @@ const raliuOdds = (() => {
   }
   return {calculate,ratingChance,validScore,validTarget,finished};
 })();
+

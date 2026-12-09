@@ -44,12 +44,24 @@ out.push(...run)}
 return out}
 const gfin=gi=>fx(state.groups[gi]).every((_,i)=>state.results['g'+gi+'-'+i]);
 
-function crown(board,w,s2){let c=el('section',null,'winner');el('small','turneu încheiat',null,c);el('h2','🏆 '+w,null,c);if(s2)el('p','locul 2: '+s2,null,c);if(state.results['3rd'])el('p','locul 3: '+state.results['3rd'].winner,null,c);board.prepend(c)}
+function crown(board,w,s2){
+ const card=el('section',null,'surface champion');
+ const heading=el('div',null,'section-heading',card);
+ heading.append(icon('trophy'));
+ el('h2','turneu încheiat',null,heading);
+ const podium=el('div',null,'metrics',card);
+ metric(podium,w,'locul 1');
+ if(s2)metric(podium,s2,'locul 2');
+ if(state.results['3rd'])metric(podium,state.results['3rd'].winner,'locul 3');
+ board.prepend(card);
+}
 let showOdds=true;try{showOdds=localStorage.getItem('raliu-odds')!=='0'}catch{}
 function fixture(parent,a,b,status){
  const row=el('div',null,'fixture',parent);
- el('span',a+' – '+b,null,row);
- el('small',status,null,row);
+ const players=el('div',null,'fixture-players',row);
+ el('span',a,null,players);
+ el('span',b,null,players);
+ el('span',status,'fixture-status',row);
 }
 
 function render(){
@@ -59,7 +71,17 @@ function render(){
  if(focused){const field=[...document.querySelectorAll('#board input[data-k]')].find(i=>i.dataset.k===focused);if(field)field.focus()}
 }
 function render0(){updateMatchTransition();let board=$('board');board.replaceChildren();$('setup').hidden=!!state;if(!state){count();return}
-let G=state.groups,nav=el('nav',null,'row',board);el('small',state.players.length+' participanți • primul la '+(state.target??11)+' • '+G.length+(G.length===1?' grupă':' grupe'),null,nav);
+const overview=el('section',null,'surface tournament-overview',board);
+const totals=el('div',null,'metrics',overview);
+let G=state.groups;
+metric(totals,state.players.length,'jucători');
+metric(totals,G.length,'grupe');
+metric(totals,state.target??11,'primul la');
+metric(totals,state.history.length,'meciuri jucate');
+const nav=el('div',null,'row tournament-actions',overview);
+const live=el('section',null,'live-slot',board);
+live.hidden=true;
+live.setAttribute('aria-label','meci curent');
 button('anulează ultimul rezultat','',nav,()=>journal.send('undo',{tid:state.tid,id:state.history.at(-1)})).disabled=!state.history.length;
 let nb=button('turneu nou','',nav,()=>{if(state.history.length&&!nb.dataset.sure){nb.dataset.sure='1';nb.textContent='sigur? apasă din nou';setTimeout(()=>{nb.dataset.sure='';nb.textContent='turneu nou'},4000);return}names.value=state.players.join('\n');journal.send('end',{tid:state.tid})});
 const oddsSwitch=button('cote live','odds-switch',nav,()=>{
@@ -73,20 +95,24 @@ oddsSwitch.setAttribute('role','switch');
 oddsSwitch.setAttribute('aria-checked',String(showOdds));
 el('span',null,'odds-track',oddsSwitch).setAttribute('aria-hidden','true');
 renderForecast(board,state,E);
-el('h3','faza grupelor',null,board);
+el('h2','faza grupelor','board-heading',board);
+const groupGrid=el('div',null,'group-grid',board);
 let K=G.length===1?1:state.adv,gok=gi=>gfin(gi)&&!table(gi).tie,cur=G.findIndex((g,gi)=>!gok(gi)),done=cur<0;
-G.forEach((g,gi)=>{let s=el('section',null,'',board),rows=table(gi);el('h2','grupa '+letters(gi),null,s);
+G.forEach((g,gi)=>{let s=el('section',null,'surface group-card',groupGrid),rows=table(gi);el('h2','grupa '+letters(gi),null,s);
 let t=el('table',null,'',s),h=el('tr',null,'',el('thead',null,'',t));['jucător','J','V','+/−'].forEach(x=>el('th',x,null,h));
 let tb=el('tbody',null,'',t);rows.forEach((r,i)=>{let tr=el('tr',null,gok(gi)&&G.length>1&&i<K?'winner':'',tb);el('td',r.n,null,tr);el('td',r.j,null,tr);el('td',r.w,null,tr);el('td',r.sc?(r.d>0?'+'+r.d:r.d):'–',null,tr)});
 const schedule=order(gi);
 const played=schedule.filter(m=>state.results[m.id]).length;
 schedule.forEach((m,i)=>{
  const result=state.results[m.id];
- if(!result && gi===cur && i===played){
-  match(s,m.a,m.b,m.id,'se joacă acum • meci '+(i+1));
+ if(result){
+  renderMatchResult(el('div',null,'fixture fixture-completed',s),m.a,m.b,result.winner,result.scores);
+ }else if(gi===cur && i===played){
+  live.hidden=false;
+  match(live,m.a,m.b,m.id,'se joacă acum · grupa '+letters(gi)+' · meci '+(i+1));
+  fixture(s,m.a,m.b,'în joc');
  }else{
-  const status=result?(result.scores?result.scores.join(' – '):'✓ '+result.winner):'în așteptare';
-  fixture(s,m.a,m.b,status);
+  fixture(s,m.a,m.b,'în așteptare');
  }
 });
 if(gfin(gi)&&rows.tie){let c=el('article',null,'',s),T=rows.tie;el('small','egalitate','badge',c);el('p','egalitate perfectă între '+T.run.map(r=>r.n).join(', ')+' — alege cine ocupă locul '+T.slot+' în grupă:',null,c);T.run.forEach(r=>button(r.n,'player',c,()=>journal.send('tie',{tid:state.tid,group:gi,name:r.n})))}
@@ -94,20 +120,44 @@ if(gfin(gi)&&rows.tie){let c=el('article',null,'',s),T=rows.tie;el('small','egal
 if(!done)return;
 if(G.length===1){crown(board,table(0)[0].n);return}
 if(!state.pairs)return;
-el('h3','faza eliminatorie',null,board);
+el('h2','faza eliminatorie','board-heading',board);
+const bracket=el('div',null,'bracket',board);
 let pairs=state.pairs,round=0,block=false,nw=false;
-while(pairs.length){let next=[];let rd=el('details',null,'rh',board);rd.open=true;el('summary',pairs.length===1?'finală':pairs.length===2?'semifinale':pairs.length===4?'sferturi de finală':pairs.length===8?'optimi de finală':'turul '+(round+1),null,rd);
+while(pairs.length){let next=[];let rd=el('details',null,'surface rh',bracket);rd.open=true;el('summary',pairs.length===1?'finală':pairs.length===2?'semifinale':pairs.length===4?'sferturi de finală':pairs.length===8?'optimi de finală':'turul '+(round+1),null,rd);
 pairs.forEach(([a,b],i)=>{let id=round+'-'+i,bye=round===0&&b===null,winner;
 if(bye){winner=a;let c=el('article',null,'',rd);el('small','meci '+(i+1),'badge',c);el('p',a+' trece automat în turul următor.',null,c)}
 else if(block && !state.results[id]){
  const previous=i*2+1;
  fixture(rd,a||'câștigător meci '+previous,b||'câștigător meci '+(previous+1),'în așteptare');
 }
-else{let lab=!state.results[id]&&a&&b&&!nw?(nw=true,'se joacă acum • meci '+(i+1)):'meci '+(i+1);match(rd,a,b,id,lab);winner=state.results[id]&&state.results[id].winner;if(!winner)block=true}
+else{
+ const active=!state.results[id]&&a&&b&&!nw;
+ if(active){
+  nw=true;
+  live.hidden=false;
+  match(live,a,b,id,'se joacă acum · '+rd.firstChild.textContent+' · meci '+(i+1));
+  fixture(rd,a,b,'în joc');
+ }else match(rd,a,b,id,'meci '+(i+1));
+ winner=state.results[id]?.winner;
+ if(!winner)block=true;
+}
 next.push(winner);if(pairs.length===1&&winner)crown(board,winner,winner===a?b:a)});
-if(pairs.length===2&&!block&&!(round===0&&pairs.some(p=>p[1]===null))){let L=pairs.map(([a,b],i)=>{let r=state.results[round+'-'+i];return r.winner===a?b:a});el('h3','mica finală',null,board);match(board,L[0],L[1],'3rd',state.results['3rd']?'meci':'se joacă acum • mica finală');if(!state.results['3rd'])block=true}
-if(pairs.length===2 && block && !(round===0&&pairs.some(([a,b])=>b===null)) && !rd.nextElementSibling){
- el('h3','mica finală',null,board);
- fixture(board,'învins semifinala 1','învins semifinala 2','în așteptare');
+if(pairs.length===2 && !(round===0&&pairs.some(([,b])=>b===null))){
+ const bronze=el('details',null,'surface rh bronze',bracket);
+ bronze.open=true;
+ el('summary','mica finală',null,bronze);
+ if(block){
+  fixture(bronze,'învins semifinala 1','învins semifinala 2','în așteptare');
+ }else{
+  const losers=pairs.map(([a,b],i)=>state.results[round+'-'+i].winner===a?b:a);
+  if(state.results['3rd'])match(bronze,losers[0],losers[1],'3rd','rezultat');
+  else{
+   live.hidden=false;
+   match(live,losers[0],losers[1],'3rd','se joacă acum · mica finală');
+   fixture(bronze,losers[0],losers[1],'în joc');
+   block=true;
+  }
+ }
 }
 if(next.length===1)break;pairs=[];for(let j=0;j<next.length;j+=2)pairs.push(next.slice(j,j+2));round++}}
+

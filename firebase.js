@@ -4,7 +4,7 @@ const journal = (() => {
   let confirmed=null, sending=false, blocked='', retryTimer, retryDelay=1000;
   const pendingKey='raliu-pending-event-v1';
   // Bump the checkpoint version when changing how historical events are replayed.
-  const checkpointKey='raliu-confirmed-ae011-v2';
+  const checkpointKey='raliu-confirmed-ae011-v3';
   function loadCheckpoint(){
     try{
       localStorage.removeItem('raliu-confirmed-ae011-v1'); // The old snapshot may already have discarded matches.
@@ -177,6 +177,9 @@ const journal = (() => {
     }
     // Authenticated operations keep the original server-confirmed behavior.
     if(!ready||busy||sending||pending||!navigator.onLine){if(pending)pendingStatus();else status('așteaptă sincronizarea înainte de a salva');return false}
+    if(kind==='delete-result'&&!E.log.some(match=>match.t===payload.tid&&match.id===payload.id)){
+      status('rezultatul nu mai există');return false;
+    }
     busy=true;status('se salvează…');
     try {
       const ref=api.doc(api.collection(db,'raliu_events')),head=api.doc(db,'raliu_sync/head');
@@ -187,7 +190,19 @@ const journal = (() => {
         tx.set(ref,{seq:seq+1,kind,payload:kind==='restore'?JSON.stringify(payload):payload,time:api.serverTimestamp()});
         tx.set(head,{seq:seq+1,id:ref.id});
       });
-      if(revision===expected)ready=false;
+      if(revision===expected){
+        ready=false;
+        if(kind==='delete-result'){
+          restoreConfirmed();
+          if(applyEvent(kind,payload,Date.now(),ref.id)){
+            revision=expected+1;
+            confirmed={state:structuredClone(state),elo:structuredClone(E)};
+            saveCheckpoint();
+            paint();
+            status('salvat online ✓');
+          }
+        }
+      }
       return true;
     } catch(error){alert(error.message);status('acțiune nesalvată');return false}
     finally{busy=false}
@@ -215,3 +230,4 @@ const journal = (() => {
   window.addEventListener('offline',()=>{ready=false;if(pending)pendingStatus();else status('fără internet • modificările locale pot aștepta sincronizarea')});
   return {start,send,admin};
 })();
+

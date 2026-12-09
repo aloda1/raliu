@@ -85,9 +85,13 @@ function renderForecast(board,tournament,elo){
     for(const [name,chance] of forecastCache.rows){
       const row=el('div',null,'forecast-row',body);
       el('span',name,null,row);
+      const meter=el('meter',null,null,row);
+      Object.assign(meter,{min:0,max:1,value:chance});
+      meter.setAttribute('aria-label','șanse pentru '+name);
       el('strong',chance.toLocaleString('ro-RO',{style:'percent',maximumFractionDigits:1}),null,row);
     }
   }
   panel.ontoggle=()=>{if(panel.isConnected){forecastOpen=panel.open;if(panel.open)void show()}};
   if(panel.open)void show();
 }
+

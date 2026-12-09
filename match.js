@@ -1,4 +1,4 @@
-function match(parent,a,b,id,label){let r=state.results[id],card=el('article',null,/^se joacă/.test(label)&&!r?'now':'',parent);el('small',label,'badge',card);
+function match(parent,a,b,id,label){let r=state.results[id],card=el('article',null,/^se joacă/.test(label)&&!r?'surface match-card now':'match-card',parent);el('small',label,'badge',card);
 if(!r && a && b && transitionTimer!==undefined){
  card.classList.add('match-transition');
  card.firstChild.textContent='urmează în 1 secundă';
@@ -7,20 +7,22 @@ if(!r && a && b && transitionTimer!==undefined){
  return;
 }
 function win(winner,scores){journal.send('score',{tid:state.tid,id,a,b,winner,scores})}
-if(r){el('p',a+' '+(r.scores?r.scores.join(' – '):' vs. ')+' '+b,null,card);el('strong','✓ '+r.winner,null,card)}
+if(r){
+ renderMatchResult(card,a,b,r.winner,r.scores);
+}
 else if(a&&b){
  const target=state.target??11;
  const players=[a,b];
  const hint=el('p','apasă pe câștigător',null,card);
  const playerRow=el('div',null,'match-players',card);
  const buttons=players.map(name=>button(name,'player',playerRow,()=>win(name,null)));
- const det=el('div',null,null,card);
+ const det=el('div',null,'score-entry',card);
  const scoreLabel=el('small',quickWinner?'sau introdu scorul':'introdu scorul','badge',det);
  const form=el('form',null,'scores',det);
  const steppers=[];
  const fields=players.map((name,k)=>{
   const group=el('div',null,'score-group',form);
-  const label=el('label',name,null,group);
+  const label=el('label','scor pentru '+name,'sr-only',group);
   const row=el('div',null,'score-stepper',group);
   function stepButton(delta){
    const btn=button(delta<0?'−':'+',null,row,()=>{
@@ -45,8 +47,8 @@ else if(a&&b){
   input.value=drafts[input.dataset.k]||'';
   return input;
  });
- el('button','salvează','primary',form);
- const panel=el('div',null,null,det);
+ el('button','salvează scorul','primary save-score',form);
+ const panel=el('div',null,'deuce-panel',det);
  const status=el('p',null,null,panel);
  status.setAttribute('aria-live','polite');
  const points=el('div',null,'advantage-controls',panel);
@@ -105,14 +107,17 @@ else if(a&&b){
   const odds=showOdds?raliuOdds.calculate(a,b,E.r[nk(a)],E.r[nk(b)],empty?null:score,side,target):null;
   buttons.forEach((btn,k)=>{
    btn.disabled=!quickWinner||!empty;
-   if(tied){
-    btn.replaceChildren();
-    el('strong',players[k],null,btn);
-    if(hasAdvantage)el('span',side===String(k)?'AD':'','adv-mark',btn);
-    if(odds)el('span',(k?odds.b:odds.a)+(odds.fav===players[k]?' ⭐':''),'deuce-price',btn);
-    return;
+   btn.replaceChildren();
+   el('strong',players[k],null,btn);
+   if(hasAdvantage&&side===String(k))el('span','AD','adv-mark',btn);
+   if(odds){
+    const price=el('span',k?odds.b:odds.a,'deuce-price',btn);
+    if(price.textContent==='indisponibil')price.prepend(icon('lock'));
+    if(odds.fav===players[k]){
+     price.append(icon('star'));
+     price.setAttribute('aria-label',price.textContent+' · favorit');
+    }
    }
-   btn.textContent=players[k]+(side===String(k)?' · AD':'')+(odds?' • '+(k?odds.b:odds.a)+(odds.fav===players[k]?' ⭐':''):'');
   });
   msg.textContent=(!empty&&!valid&&fields.every(f=>f.value||f.validity.badInput))?'introdu puncte întregi, de la zero.':'';
  }
@@ -133,3 +138,4 @@ else el('p',(a||'în așteptare')+' vs. '+(b||'în așteptare'),null,card)}
 let drafts={};
 function draftScope(){return JSON.stringify(state?[state.tid||null,state.players,state.groups]:null)}
 function clearDrafts(){drafts={};document.querySelectorAll('#board input[data-k]').forEach(i=>i.value='')}
+

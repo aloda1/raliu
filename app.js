@@ -18,11 +18,13 @@ function routeTab(){
 let tab = routeTab();
 function tabs(){
  $('bk').hidden=tab!=='h';
+ const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];
+ $('page-title').textContent=title;
+ document.title='raliu · '+title;
  for(const [value,view,control] of navigation){
   $(view).hidden=tab!==value;
   if(tab===value)$(control).setAttribute('aria-current','page');
   else $(control).removeAttribute('aria-current');
-  $(control).className=tab===value?'primary':'';
  }
  if(tab==='e')eloRender();
  else if(tab==='h')renderHistory($('historyview'),E.log,state);
@@ -36,6 +38,7 @@ for(const [value,,id] of navigation){
   if(location.href!==link.href)window.history.pushState(null,'',link.href);
   tab=value;
   tabs();
+  window.scrollTo(0,0);
  };
 }
 window.addEventListener('popstate',()=>{tab=routeTab();tabs()});
@@ -51,7 +54,21 @@ quickToggle.onclick=()=>{
  if(tab==='t')render();
 };
 
-names.oninput=count;
+const settingsToggle=$('settings-toggle'),settingsMenu=$('settings-menu');
+function settingsOpen(open){
+ settingsMenu.hidden=!open;
+ settingsToggle.setAttribute('aria-expanded',String(open));
+}
+settingsToggle.onclick=()=>settingsOpen(settingsMenu.hidden);
+document.addEventListener('click',e=>{if(!$('settings-control').contains(e.target))settingsOpen(false)});
+$('settings-control').addEventListener('focusout',e=>{if(e.relatedTarget&&!$('settings-control').contains(e.relatedTarget))settingsOpen(false)});
+$('settings-control').addEventListener('keydown',e=>{if(e.key==='Escape'){settingsOpen(false);settingsToggle.focus()}});
+
+document.querySelector('.skip-link').addEventListener('click',event=>{
+ event.preventDefault();
+ $('content').focus();
+});
+names.oninput=()=>{$('error').textContent='';count()};
 
 $('start').onclick=()=>{let players=entries();if(new Set(players.map(x=>x.toLocaleLowerCase('ro'))).size!==players.length){$('error').textContent='două nume coincid. adaugă o inițială ca să distingi jucătorii.';return}if(!players.every(safePlayer)){ $('error').textContent='nume invalid';return }
 const target=$('target').valueAsNumber;
@@ -59,3 +76,4 @@ if(!raliuOdds.validTarget(target)){ $('target').reportValidity();return }
 const groups=split(players);journal.send('start',{players:groups.flat(),sizes:groups.map(g=>g.length),target,adv:+$('adv').value})};
 $('admin-cancel').onclick=()=>$('admin-login').close();
 bk();tabs();journal.start();
+

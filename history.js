@@ -1,6 +1,5 @@
 let historyPair = ['', ''];
 let historyLimit = 5;
-const historyName = name => name.trim().toLocaleLowerCase('ro');
 
 let historyMode = 'meciuri';
 let summaryPlayer = '';
@@ -8,7 +7,7 @@ let summaryPlayer = '';
 function historyNames(log) {
   const names = new Map();
   for (const match of log) {
-    for (const name of [match.a, match.b]) names.set(historyName(name), name);
+    for (const name of [match.a, match.b]) names.set(playerNameKey(name), name);
   }
   return new Map([...names].sort((a,b)=>a[1].localeCompare(b[1],'ro')));
 }
@@ -16,7 +15,7 @@ function historyNames(log) {
 function renderHeadToHead(section, log, tournament, names) {
   historyPair = historyPair.map(key => names.has(key) ? key : '');
 
-  el('h3', 'meciuri directe', null, section);
+  el('h2', 'meciuri directe', null, section);
   const row = el('div', null, 'head-to-head', section);
   const score = el('strong', 'vs.', 'head-score');
   score.setAttribute('aria-live', 'polite');
@@ -24,7 +23,7 @@ function renderHeadToHead(section, log, tournament, names) {
     if (index === 1) row.append(score);
     const select = el('select', null, null, row);
     select.setAttribute('aria-label', index ? 'al doilea jucător' : 'primul jucător');
-    el('option', '-neselectat-', null, select).value = '';
+    el('option', index ? 'al doilea jucător' : 'primul jucător', null, select).value = '';
     for (const [value, label] of names) el('option', label, null, select).value = value;
     select.value = key;
     select.onchange = () => {
@@ -37,7 +36,7 @@ function renderHeadToHead(section, log, tournament, names) {
     return select;
   });
 
-  const matchCount = el('strong', 'total meciuri: ' + log.length, null, section);
+  const matchCount = metric(section, log.length, 'total meciuri');
   const panel = el('div', null, 'h2h-panel', section);
   const bar = el('div', null, 'h2h-bar', panel);
   bar.setAttribute('aria-hidden', 'true');
@@ -45,12 +44,15 @@ function renderHeadToHead(section, log, tournament, names) {
   const empty = el('span', 'niciun meci direct', 'h2h-empty', panel);
   const legend = el('div', null, 'h2h-legend', panel);
   const labels = selects.map(() => el('span', null, null, legend));
+  el('h2','rezultate','results-heading',section);
   const list = el('div', null, 'result-list', section);
+  const noMatches = el('p','niciun rezultat pentru această selecție.','muted',section);
   const more = button('arată mai mult', 'history-more', section, () => {
     historyLimit += 10;
     update();
   });
-  const dates = new Intl.DateTimeFormat('ro-RO', {dateStyle:'short', timeStyle:'short'});
+  const dates = new Intl.DateTimeFormat('ro-RO', {dateStyle:'short'});
+  const times = new Intl.DateTimeFormat('ro-RO', {timeStyle:'short'});
   function update() {
     const wins = [0, 0];
     const selected = historyPair.filter(Boolean);
@@ -62,44 +64,36 @@ function renderHeadToHead(section, log, tournament, names) {
       return side >= 0 ? side : opponentSide;
     }
     const matches = log.filter(match => {
-      const players = [historyName(match.a), historyName(match.b)];
+      const players = [playerNameKey(match.a), playerNameKey(match.b)];
       return selected.every(key => players.includes(key));
     }).reverse();
     for (const match of matches) {
-      const side = winnerSide(historyName(match.w));
+      const side = winnerSide(playerNameKey(match.w));
       if (comparing && side >= 0) wins[side]++;
     }
     matchCount.hidden = comparing;
     panel.hidden = !comparing;
     list.replaceChildren();
+    noMatches.hidden = matches.length > 0;
     for (const match of matches.slice(0,historyLimit)) {
       const row = el('div',null,'result-line',list);
       const date = new Date(match.playedAt);
       const dated = Number.isSafeInteger(match.playedAt) && Number.isFinite(date.getTime());
-      el('time',dated ? dates.format(date) : '—',null,row);
-      const winner = historyName(match.w);
       const active = match.t === tournament?.tid ? tournament?.results?.[match.id] : null;
-      const scores = match.scores ?? active?.scores;
-      const hasScore = Array.isArray(scores) && scores.length === 2;
-      const pairing = el('span',null,'result-pair',row);
-      pairing.title='câștigător: '+match.w;
-      for (const [i,name] of [match.a,match.b].entries()) {
-        const won=historyName(name)===winner;
-        if(i) {
-          pairing.append(' ');
-          el('span',hasScore?scores.join('–'):'–','result-score',pairing);
-          pairing.append(' ');
-        }
-        const player=el(won?'strong':'span',name,null,pairing);
-        if(won) {
-          const mark=el('span','✓','result-check');
-          mark.setAttribute('aria-label','câștigător');
-          if(i) player.append(' ',mark);
-          else player.prepend(mark,' ');
-        }
-      }
-      const side=winnerSide(winner);
-      if(comparing&&side>=0) pairing.dataset.side=String(side);
+      const time=el('time',null,'muted',row);
+      if(dated){
+        time.dateTime=date.toISOString();
+        el('span',dates.format(date),null,time);
+        el('span',times.format(date),null,time);
+      }else time.textContent='dată necunoscută';
+      renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
+      const remove=button('×','result-delete',row,()=>{
+        if(!confirm('ștergi rezultatul '+match.a+' – '+match.b+'?\n\nelo-ul va fi recalculat, iar meciurile eliminatorii care depind de acest rezultat vor fi șterse.'))return;
+        journal.admin(rev=>journal.send('delete-result',{tid:match.t,id:match.id},rev));
+      });
+      remove.type='button';
+      remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
+      remove.title='șterge rezultatul';
     }
     more.hidden = matches.length <= historyLimit;
     selects.forEach((select, index) => { select.value = historyPair[index]; });
@@ -122,12 +116,13 @@ function renderHeadToHead(section, log, tournament, names) {
 }
 
 function renderPlayerSummary(section, log, names) {
-  const label = el('label', 'jucător', null, section);
+  const label = el('label', 'jucător', 'summary-filter', section);
   const select = el('select', null, null, label);
   for (const [key,name] of names) el('option', name, null, select).value = key;
   if (!names.has(summaryPlayer)) summaryPlayer = names.keys().next().value;
   select.value = summaryPlayer;
-  const table = el('table', null, null, section);
+  const totals=el('div',null,'metrics history-metrics',section);
+  const table = el('table', null, 'summary-table', section);
   const header = el('tr', null, null, el('thead', null, null, table));
   for (const title of ['adversar','meciuri','victorii','înfr.','% victorii']) {
     el('th', title, null, header).scope = 'col';
@@ -146,11 +141,11 @@ function renderPlayerSummary(section, log, names) {
     const opponents = new Map();
     let games = 0, wins = 0;
     for (const match of log) {
-      const a = historyName(match.a), b = historyName(match.b);
+      const a = playerNameKey(match.a), b = playerNameKey(match.b);
       if (a !== summaryPlayer && b !== summaryPlayer) continue;
       const other = a === summaryPlayer ? b : a;
       const record = opponents.get(other) ?? {games:0, wins:0};
-      const won = Number(historyName(match.w) === summaryPlayer);
+      const won = Number(playerNameKey(match.w) === summaryPlayer);
       record.games++;
       record.wins += won;
       opponents.set(other, record);
@@ -158,7 +153,10 @@ function renderPlayerSummary(section, log, names) {
       wins += won;
     }
     body.replaceChildren();
-    addRow('total', games, wins);
+    totals.replaceChildren();
+    metric(totals,games,'meciuri');
+    metric(totals,wins,'victorii');
+    metric(totals,(wins/games).toLocaleString('ro-RO',{style:'percent',maximumFractionDigits:1}),'rată de câștig');
     for (const [key,name] of names) {
       const record = opponents.get(key);
       if (record) addRow(name, record.games, record.wins);
@@ -170,16 +168,18 @@ function renderPlayerSummary(section, log, names) {
 
 function renderHistory(view, log, tournament) {
   view.replaceChildren();
-  const section = el('section', null, '', view);
-  el('h2', 'istoric meciuri', null, section);
+  const section = el('section', null, 'surface history', view);
+  section.setAttribute('aria-label','istoric meciuri');
   if (!log.length) {
-    el('p', 'niciun meci înregistrat încă.', null, section);
+    emptyState(section,'clock','niciun meci înregistrat','meciurile încheiate apar aici.');
     return;
   }
 
   const names = historyNames(log);
-  const nav = el('div', null, 'tabs', section);
-  const content = el('div', null, null, section);
+  const nav = el('div', null, 'segmented', section);
+  nav.setAttribute('role','group');
+  nav.setAttribute('aria-label','vizualizare istoric');
+  const content = el('div', null, 'history-content', section);
   const modes = ['meciuri','sumar'];
   const buttons = modes.map(mode => button(mode, '', nav, () => {
     if (historyMode === mode) return;
@@ -190,7 +190,6 @@ function renderHistory(view, log, tournament) {
   function show() {
     buttons.forEach((btn,i) => {
       const active = historyMode === modes[i];
-      btn.classList.toggle('primary', active);
       btn.setAttribute('aria-pressed', String(active));
     });
     content.replaceChildren();
@@ -199,3 +198,4 @@ function renderHistory(view, log, tournament) {
   }
   show();
 }
+

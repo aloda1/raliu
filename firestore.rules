@@ -41,7 +41,17 @@ service cloud.firestore {
         && request.resource.data.time == request.time
         && ((request.resource.data.kind in ['start','end','score','undo','tie']
           && publicAction(request.resource.data.kind,request.resource.data.payload))
-          || (admin() && request.resource.data.kind in ['set','remove','reset','restore']));
+          || (admin() && (
+            request.resource.data.kind in ['set','remove','reset','restore']
+            || (request.resource.data.kind == 'delete-result'
+              && request.resource.data.payload is map
+              && request.resource.data.payload.keys().hasAll(['tid','id'])
+              && request.resource.data.payload.keys().hasOnly(['tid','id'])
+              && request.resource.data.payload.tid is string
+              && request.resource.data.payload.id is string
+              && request.resource.data.payload.id.matches('(g[0-9]+-[0-9]+|[0-9]+-[0-9]+|3rd)'))
+          )));
     }
   }
 }
+
