@@ -33,6 +33,13 @@ service cloud.firestore {
         ))
       );
     }
+    match /raliu_chunks/{hash} {
+      allow get: if true;
+      allow create: if admin() && hash.matches('[a-f0-9]{64}')
+        && request.resource.data.keys().hasOnly(['data'])
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() <= 262144;
+    }
     match /raliu_events/{id} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(['seq','kind','payload','time'])
@@ -43,7 +50,9 @@ service cloud.firestore {
           && publicAction(request.resource.data.kind,request.resource.data.payload))
           || (admin() && (
             request.resource.data.kind in ['set','remove','reset','restore']
-            || (request.resource.data.kind == 'delete-result'
+            || (request.resource.data.kind == 'restore-v2'
+              && request.resource.data.payload is list && request.resource.data.payload.size() > 0)
+            || (request.resource.data.kind in ['delete-result','delete-result-v2']
               && request.resource.data.payload is map
               && request.resource.data.payload.keys().hasAll(['tid','id'])
               && request.resource.data.payload.keys().hasOnly(['tid','id'])

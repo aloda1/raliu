@@ -92,10 +92,7 @@ function renderHeadToHead(section, log, tournament, names) {
           const affected=affectedResults(match.t,match.id);
           const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
           if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
-          journal.admin(async rev=>{
-            const snapshot=snapshotWithout(match.t,match.id,affected);
-            await journal.send('restore',snapshot,rev);
-          });
+          journal.admin(rev=>journal.send('delete-result-v2',{tid:match.t,id:match.id},rev));
         });
         remove.type='button';
         remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);

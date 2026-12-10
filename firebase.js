@@ -4,7 +4,7 @@ const journal = (() => {
   let confirmed=null, sending=false, blocked='', retryTimer, retryDelay=1000;
   const pendingKey='raliu-pending-event-v1';
   // Bump the checkpoint version when changing how historical events are replayed.
-  const checkpointKey='raliu-confirmed-ae011-v3';
+  const checkpointKey='raliu-confirmed-ae011-v4';
   function loadCheckpoint(){
     try{
       localStorage.removeItem('raliu-confirmed-ae011-v1'); // The old snapshot may already have discarded matches.
@@ -104,6 +104,47 @@ const journal = (() => {
       if(pending){pendingStatus();scheduleRetry()}
     }
   }
+  async function digest(bytes){
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  async function storeBackup(data){
+    const {app,v,tournament,elo}=validateBackup(data);
+    const json=JSON.stringify({app,v,tournament,elo});
+    const bytes=new TextEncoder().encode(json);
+    const hashes=[];
+    const size=256*1024;
+    for(let offset=0;offset<bytes.length;offset+=size){
+      const part=bytes.subarray(offset,offset+size);
+      const stream=new Blob([part]).stream().pipeThrough(new CompressionStream('gzip'));
+      const compressed=new Uint8Array(await new Response(stream).arrayBuffer());
+      // A raw incompressible chunk can grow slightly during compression.
+      const content=compressed.length<part.length?compressed:part;
+      const hash=await digest(content);
+      const ref=api.doc(db,'raliu_chunks',hash);
+      await api.runTransaction(db,async tx=>{
+        const existing=await tx.get(ref);
+        if(!existing.exists())tx.set(ref,{data:api.Bytes.fromUint8Array(content)});
+      });
+      hashes.push(hash);
+    }
+    return hashes;
+  }
+  async function readBackup(hashes){
+    const parts=[];
+    for(const hash of hashes){
+      const doc=await api.getDocFromServer(api.doc(db,'raliu_chunks',hash));
+      if(!doc.exists())throw Error('fragment lipsă');
+      const bytes=doc.data().data.toUint8Array();
+      if(await digest(bytes)!==hash)throw Error('fragment invalid');
+      const part=new Blob([bytes]);
+      // UTF-8 JSON cannot contain the gzip signature.
+      parts.push(bytes[0]===31&&bytes[1]===139
+        ?await new Response(part.stream().pipeThrough(new DecompressionStream('gzip'))).blob()
+        :part);
+    }
+    return validateBackup(JSON.parse(await new Blob(parts).text()));
+  }
   // On a fresh device, walk backwards only as far as the last complete snapshot.
   // Immutable sequence numbers let the live listener pick up concurrent writes.
   async function bootstrap(store){
@@ -118,13 +159,13 @@ const journal = (() => {
       const page=await store.getDocsFromServer(store.query(events,...filters));
       for(const doc of page.docs){
         const event=doc.data();
-        if(event.kind==='restore'){
+        if(event.kind==='restore'||event.kind==='restore-v2'){
           try{
-            const data=validateBackup(JSON.parse(event.payload));
+            const data=event.kind==='restore-v2'?await readBackup(event.payload):validateBackup(JSON.parse(event.payload));
             if(data.tournament&&!data.tournament.tid)data.tournament.tid=doc.id;
             base={state:data.tournament,elo:data.elo,revision:event.seq};
             break;
-          }catch(error){console.warn('copie invalidă',error.message)}
+          }catch(error){if(event.kind==='restore-v2')throw error;console.warn('copie invalidă',error.message)}
         }
         tail.push({event,id:doc.id});
       }
@@ -169,8 +210,17 @@ const journal = (() => {
       auth=identity.getAuth(app);db=store.getFirestore(app);
       if(!saved)await bootstrap(store);
       const stream=store.query(store.collection(db,'raliu_events'),store.orderBy('seq'),store.startAfter(revision));
-      unsubscribe=store.onSnapshot(stream,{includeMetadataChanges:true},snapshot=>{
+      let queue=Promise.resolve();
+      async function receive(snapshot){
         if(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites){ready=false;if(pending)pendingStatus();else status('se sincronizează…');return}
+        const backups=new Map();
+        for(const doc of snapshot.docs){
+          const event=doc.data();
+          if(event.seq>revision&&event.kind==='restore-v2'){
+            ready=false;
+            backups.set(doc.id,await readBackup(event.payload));
+          }
+        }
         const previousRevision=revision;
         restoreConfirmed();
         let acknowledged=false, nextRevision=revision;
@@ -178,7 +228,8 @@ const journal = (() => {
           const event=change.data();
           if(event.seq<=nextRevision)continue;
           if(event.seq!==nextRevision+1){ready=false;status('istoric incomplet • reîncarcă pagina');paint();return}
-          replay(event,change.id);
+          if(backups.has(change.id))applyEvent('restore',backups.get(change.id),event.time.toMillis(),change.id);
+          else replay(event,change.id);
           nextRevision=event.seq;
         }
         revision=nextRevision;
@@ -194,6 +245,12 @@ const journal = (() => {
         paint();
         if(pending){pendingStatus();void flush()}
         else status('salvat online ✓');
+      }
+      unsubscribe=store.onSnapshot(stream,{includeMetadataChanges:true},snapshot=>{
+        queue=queue.then(()=>receive(snapshot)).catch(error=>{
+          ready=false;
+          status('sincronizare întreruptă • reîncarcă pagina • '+error.message);
+        });
       },error=>{ready=false;unsubscribe=undefined;if(pending)pendingStatus();else status('sincronizare oprită • '+error.code)});
     } catch(error){if(pending)pendingStatus();else status('conectare eșuată • '+(error.code||error.message))}
     finally{connecting=false}
@@ -217,15 +274,15 @@ const journal = (() => {
     if(!ready||busy||sending||pending||!navigator.onLine){if(pending)pendingStatus();else status('așteaptă sincronizarea înainte de a salva');return false}
     busy=true;status('se salvează…');
     try {
-      const body=kind==='restore'?JSON.stringify(payload):payload;
-      if(typeof body==='string'&&new TextEncoder().encode(body).length>1048000)
-        throw Error('istoricul depășește limita unui document firebase');
+      // Publish only after all immutable chunks exist and the revision still matches.
+      const body=kind==='restore'?await storeBackup(payload):payload;
+      const eventKind=kind==='restore'?'restore-v2':kind;
       const ref=api.doc(api.collection(db,'raliu_events')),head=api.doc(db,'raliu_sync/head');
       await api.runTransaction(db,async tx=>{
         const current=await tx.get(head);
         const seq=current.exists()?current.data().seq:0;
         if(seq!==expected)throw Error('scorul s-a schimbat • verifică înainte să reîncerci');
-        tx.set(ref,{seq:seq+1,kind,payload:body,time:api.serverTimestamp()});
+        tx.set(ref,{seq:seq+1,kind:eventKind,payload:body,time:api.serverTimestamp()});
         tx.set(head,{seq:seq+1,id:ref.id});
       });
       if(revision===expected)ready=false;

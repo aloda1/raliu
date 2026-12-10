@@ -37,6 +37,10 @@ assert(!quarter.tournament.results['2-0']);
 assert(!quarter.tournament.results['3rd']);
 assert.equal(JSON.stringify({state,E}),original);
 assert.equal(remove('g0-0').elo.log.length,3);
+assert(applyEvent('delete-result-v2',{tid:'test',id:'3rd'}));
+assert.equal(JSON.stringify(E),JSON.stringify(bronze.elo));
+assert(!applyEvent('delete-result-v2',{tid:'test',id:'3rd'}));
+({state,E}=JSON.parse(original));
 assert(applyEvent('end',{tid:'test'}));
 assert.equal(JSON.stringify(remove('3rd').elo),JSON.stringify(bronze.elo));
 assert.equal(JSON.stringify(remove('0-0').elo),JSON.stringify(quarter.elo));
@@ -47,3 +51,31 @@ assert(state.results['1-1']);
 assert.equal(Object.values(E.r).reduce((sum,r)=>sum+r.g,0),2*E.log.length);
 `,context);
 console.log('regression checks passed');
+
+// Exercise the browser codec against an in-memory immutable document store.
+async function testStorage(){
+  const docs=new Map();
+  const read=async key=>({exists:()=>docs.has(key),data:()=>docs.get(key)});
+  const api={
+    doc:(_,collection,key)=>key,
+    Bytes:{fromUint8Array:bytes=>({toUint8Array:()=>bytes})},
+    getDocFromServer:read,
+    runTransaction:(_,task)=>task({get:read,set:(key,data)=>docs.set(key,data)})
+  };
+  Object.assign(context,{crypto:require('node:crypto').webcrypto,Blob,Response,TextEncoder,
+    CompressionStream,DecompressionStream,window:{addEventListener(){}},mockApi:api});
+  const source=fs.readFileSync(__dirname+'/firebase.js','utf8');
+  const codec=vm.runInContext(source.replace('return {start,send,admin,toggleAdmin,',
+    'api=mockApi;return {storeBackup,readBackup,start,send,admin,toggleAdmin,')+'\njournal',context);
+  const backup={app:'raliu',v:1,tournament:null,elo:{r:{},log:[],extra:'șț'.repeat(300000)}};
+  const hashes=await codec.storeBackup(backup);
+  assert(hashes.length>4);
+  const count=docs.size;
+  assert.equal(JSON.stringify(await codec.readBackup(hashes)),JSON.stringify(backup));
+  await codec.storeBackup(backup);
+  assert.equal(docs.size,count);
+  docs.delete(hashes[0]);
+  await assert.rejects(codec.readBackup(hashes),/fragment lipsă/);
+  console.log('fragmented restore and deduplication passed');
+}
+testStorage().catch(error=>{console.error(error);process.exitCode=1});

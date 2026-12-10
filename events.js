@@ -88,7 +88,7 @@ function affectedResults(tid,id) {
   return games.filter(m=>removed.has(m.id));
 }
 
-// Compute the replacement in isolation until the admin transaction succeeds.
+// Rebuild locally so deletion events only need the tournament and match IDs.
 function snapshotWithout(tid,id,affected) {
   const originalState=state,originalElo=E;
   const removed=new Set(affected.map(m=>m.id));
@@ -135,6 +135,12 @@ function applyEvent(kind, data, time, eventId) {
     if (kind==='set'&&(!Number.isInteger(value)||value<100||value>3000)) return false;
     eloReplay().edits.push({at:E.log.length,name:data.name,value});
     adjustElo(data.name,value);
+  } else if (kind === 'delete-result-v2') {
+    const {tid,id}=data;
+    if(!E.log.some(m=>m.t===tid&&m.id===id))return false;
+    const updated=snapshotWithout(tid,id,affectedResults(tid,id));
+    state=updated.tournament;
+    E=updated.elo;
   } else if (kind === 'delete-result') {
     if(!replayLegacyDeletion(data))return false;
   } else {
