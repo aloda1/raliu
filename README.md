@@ -18,3 +18,7 @@ deploy the bundled `firestore.rules` to the live project before enabling deletio
 
 historical entries replayed from the firebase journal retain their recorded points target and manual elo edits. older imported or baseline snapshots can lack this metadata. for affected matches with no recoverable target, recalculation uses 11 points, and legacy ratings are reconstructed from the stored deltas and final ratings.
 
+
+## administrator username
+
+in Firebase Console → Authentication → Users, edit the existing administrator's email to `<username>@raliu.example` (do not create a replacement account: the existing UID is required by the security rules). choose 1–64 letters, digits, underscores or hyphens; the alias is lowercased. the password is unchanged. sign in using just the username and password. existing email logins are also accepted during migration. the synthetic address cannot receive password-reset email; keep your password and recovery access secure.

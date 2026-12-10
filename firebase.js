@@ -256,7 +256,11 @@ const journal = (() => {
       e.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;
       try{
         await authApi.setPersistence(auth,authApi.inMemoryPersistence);
-        const result=await authApi.signInWithEmailAndPassword(auth,$('admin-email').value.trim(),$('admin-password').value);
+        const username=$('admin-username').value.trim();
+        // Existing email logins remain valid during migration.
+        if(!username.includes('@')&&!/^[a-zA-Z0-9_-]{1,64}$/.test(username))throw Error('nume de utilizator invalid');
+        const email=username.includes('@')?username:username.toLowerCase()+'@raliu.example';
+        const result=await authApi.signInWithEmailAndPassword(auth,email,$('admin-password').value);
         if(result.user.uid!==adminUid)throw Error('contul nu este administrator');
         if(expected!==revision||pending||sending)throw Error('datele s-au schimbat • reîncearcă');
         if(dialog.open){dialog.close();await task(expected)}
