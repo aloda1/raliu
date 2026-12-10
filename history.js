@@ -87,18 +87,20 @@ function renderHeadToHead(section, log, tournament, names) {
         el('span',times.format(date),null,time);
       }else time.textContent='dată necunoscută';
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
-      const remove=button('×','result-delete',row,()=>{
-        const affected=affectedResults(match.t,match.id);
-        const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
-        if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
-        journal.admin(async rev=>{
-          const snapshot=snapshotWithout(match.t,match.id,affected);
-          await journal.send('restore',snapshot,rev);
+      if(journal.unlocked){
+        const remove=button('×','result-delete',row,()=>{
+          const affected=affectedResults(match.t,match.id);
+          const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
+          if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
+          journal.admin(async rev=>{
+            const snapshot=snapshotWithout(match.t,match.id,affected);
+            await journal.send('restore',snapshot,rev);
+          });
         });
-      });
-      remove.type='button';
-      remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
-      remove.title='șterge rezultatul';
+        remove.type='button';
+        remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
+        remove.title='șterge rezultatul';
+      }
     }
     more.hidden = matches.length <= historyLimit;
     selects.forEach((select, index) => { select.value = historyPair[index]; });

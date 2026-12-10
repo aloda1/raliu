@@ -285,7 +285,8 @@ tr.winner { background: var(--accent-soft); }
 .elo-tools { display: grid; gap: 12px; }
 .elo-tools .metrics { margin: 10px 0; gap: 6px; }
 .leaderboard { margin: 10px 0 0; padding: 0; list-style: none; }
-.ranking-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 44px; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ranking-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ranking-row.admin-unlocked { grid-template-columns: 24px minmax(0, 1fr) auto 44px; }
 .ranking-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
 .rank-player { min-width: 0; overflow-wrap: anywhere; }

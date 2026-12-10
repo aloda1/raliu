@@ -106,7 +106,7 @@ function eloRender(){
  }else{
   const leaderboard=el('ol',null,'leaderboard',rankings);
   rows.forEach(([name,record],index)=>{
-   const item=el('li',null,'ranking-row',leaderboard);
+   const item=el('li',null,journal.unlocked?'ranking-row admin-unlocked':'ranking-row',leaderboard);
    el('span',index+1,'rank',item);
    const person=el('div',null,'rank-player',item);
    el('strong',name,null,person);

@@ -332,7 +332,8 @@ tr.winner { background: var(--accent-soft); }
 .elo-tools { display: grid; gap: 12px; }
 .elo-tools .metrics { margin: 10px 0; gap: 6px; }
 .leaderboard { margin: 10px 0 0; padding: 0; list-style: none; }
-.ranking-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 44px; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ranking-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ranking-row.admin-unlocked { grid-template-columns: 24px minmax(0, 1fr) auto 44px; }
 .ranking-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
 .rank-player { min-width: 0; overflow-wrap: anywhere; }
@@ -909,18 +910,20 @@ function renderHeadToHead(section, log, tournament, names) {
         el('span',times.format(date),null,time);
       }else time.textContent='dată necunoscută';
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
-      const remove=button('×','result-delete',row,()=>{
-        const affected=affectedResults(match.t,match.id);
-        const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
-        if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
-        journal.admin(async rev=>{
-          const snapshot=snapshotWithout(match.t,match.id,affected);
-          await journal.send('restore',snapshot,rev);
+      if(journal.unlocked){
+        const remove=button('×','result-delete',row,()=>{
+          const affected=affectedResults(match.t,match.id);
+          const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
+          if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
+          journal.admin(async rev=>{
+            const snapshot=snapshotWithout(match.t,match.id,affected);
+            await journal.send('restore',snapshot,rev);
+          });
         });
-      });
-      remove.type='button';
-      remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
-      remove.title='șterge rezultatul';
+        remove.type='button';
+        remove.setAttribute('aria-label','șterge rezultatul '+match.a+' – '+match.b);
+        remove.title='șterge rezultatul';
+      }
     }
     more.hidden = matches.length <= historyLimit;
     selects.forEach((select, index) => { select.value = historyPair[index]; });
@@ -1232,7 +1235,7 @@ function eloRender(){
  }else{
   const leaderboard=el('ol',null,'leaderboard',rankings);
   rows.forEach(([name,record],index)=>{
-   const item=el('li',null,'ranking-row',leaderboard);
+   const item=el('li',null,journal.unlocked?'ranking-row admin-unlocked':'ranking-row',leaderboard);
    el('span',index+1,'rank',item);
    const person=el('div',null,'rank-player',item);
    el('strong',name,null,person);
