@@ -453,6 +453,16 @@ dialog p:not(:empty) { margin: 10px 0; color: var(--danger); }
 .elo-graph { width: 100%; height: 110px; color: var(--accent-text); background: linear-gradient(to right,transparent var(--pos),var(--muted) var(--pos),var(--muted) calc(var(--pos) + 1px),transparent calc(var(--pos) + 1px)),var(--inset); border-radius: 10px; }
 .stats-sheet .rating-slider { accent-color: var(--accent-text); padding: 0; }
 
+
+.duel-names { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.duel-names label { min-width: 0; color: var(--muted); }
+.duel-names input { display: block; width: 100%; margin-top: 6px; color: var(--ink); }
+#duel-target { width: 69px; text-align: center; }
+.duel-result .result-pair { font-size: 1.15rem; margin-block: 20px; }
+.duel-view .match-card { margin-bottom: 12px; }
+@media (max-width: 520px) {
+  .duel-names { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -1750,6 +1760,7 @@ else if(a&&b){
   });
   msg.textContent=(!empty&&!valid&&fields.every(f=>f.value||f.validity.badInput))?'introdu puncte întregi, de la zero.':'';
  }
+ if(duel)card.addEventListener('refresh-duel',update);
  fields.forEach(f=>f.addEventListener('input',()=>{advantage.value='';update()}));
  update();
  form.onsubmit=e=>{
@@ -2110,24 +2121,39 @@ async function evaluateTitles(parent,titles){
   if(!total)el('span','încă nu există turnee cu predicții evaluabile.','muted',parent);
 }
 
-function openDuel(){
-  const panel=sheet('1v1 · cu elo');
+function openDuel(panel,players=[],targetPoints=11){
+  panel.replaceChildren();
   const setup=el('form',null,'duel-setup',panel);
+  setup.oninput=()=>{setup.dataset.edited='1'};
+  const grid=el('div',null,'setup-grid',setup);
+  function card(title,symbol){
+    const section=el('section',null,'surface',grid);
+    const heading=el('div',null,'section-heading',section);
+    heading.append(icon(symbol));
+    el('h2',title,null,heading);
+    return section;
+  }
+  const names=el('div',null,'duel-names',card('jucători','users'));
   const list=el('datalist',null,null,setup);
   list.id='duel-players';
-  for(const name of Object.keys(E.r).sort())el('option',name,null,list).value=name;
-  const fields=['primul jucător','al doilea jucător'].map(label=>{
-    const input=el('input',null,null,el('label',label,null,setup));
+  const fields=['primul jucător','al doilea jucător'].map((label,index)=>{
+    const input=el('input',null,null,el('label',label,null,names));
     input.setAttribute('list',list.id);
+    input.value=players[index]??'';
     input.required=true;
     input.autocomplete='off';
     return input;
   });
-  const goal=el('input',null,null,el('label','primul la câte puncte?',null,setup));
-  Object.assign(goal,{type:'number',min:2,step:1,value:11,required:true});
-  el('button','începe meciul','primary',setup);
-  const error=el('div',null,'error',panel);
+  const rules=card('reguli de joc','options');
+  const line=el('div',null,'field-row',rules);
+  el('label','primul la câte puncte?',null,line).htmlFor='duel-target';
+  const goal=el('input',null,null,line);
+  Object.assign(goal,{id:'duel-target',type:'number',min:2,step:1,value:targetPoints,required:true});
+  el('span','rezultatul contează în clasamentul elo.','muted',rules);
+  const actions=el('div',null,'setup-actions',setup);
+  const error=el('div',null,'error',actions);
   error.setAttribute('role','alert');
+  el('button','începe meciul ','primary',actions).append(icon('next'));
   setup.onsubmit=e=>{
     e.preventDefault();
     const [a,b]=fields.map(field=>field.value.trim());
@@ -2136,41 +2162,86 @@ function openDuel(){
       error.textContent='alege doi jucători diferiți și o țintă întreagă de cel puțin 2.';
       return;
     }
-    error.textContent='';
     setup.hidden=true;
+    const game=el('div',null,null,panel);
+    const message=el('div',null,'error',game);
+    message.setAttribute('role','alert');
     let saving=false;
-    match(panel,a,b,'duel','se joacă acum · 1v1',{target,async save(winner,scores){
+    match(game,a,b,'duel','se joacă acum · 1v1 · primul la '+target,{target,async save(winner,scores){
       if(saving)return;
       saving=true;
       const saved=await journal.send('score',{tid:'1v1',id:String(target),a,b,winner,scores});
       saving=false;
       if(!saved){
-        error.textContent='verifică sincronizarea și încearcă din nou.';
+        message.textContent='verifică sincronizarea și încearcă din nou.';
         return;
       }
-      panel.querySelector('.match-card').remove();
-      el('h3','rezultat înregistrat',null,panel);
-      renderMatchResult(panel,a,b,winner,scores);
-      statLine(panel,a,E.r[nk(a)].e+' elo');
-      statLine(panel,b,E.r[nk(b)].e+' elo');
-      button('încă un meci','primary',panel,()=>{panel.close();openDuel()});
+      panel.replaceChildren();
+      const result=el('section',null,'surface duel-result',panel);
+      el('h2','rezultat înregistrat',null,result);
+      renderMatchResult(result,a,b,winner,scores);
+      statLine(result,a,E.r[nk(a)].e+' elo');
+      statLine(result,b,E.r[nk(b)].e+' elo');
+      const again=el('div',null,'setup-actions',panel);
+      button('încă un meci','primary',again,()=>{
+        openDuel(panel,[a,b],target);
+        refreshDuel();
+      });
     }});
+    button('modifică jucătorii sau ținta','',game,()=>{
+      if(saving)return;
+      game.remove();
+      setup.hidden=false;
+      fields[0].focus();
+    });
   };
 }
 
-const duelButton=button('1v1','primary',document.querySelector('.page-heading'),openDuel);
+function refreshDuel(){
+  const list=$('duel-players');
+  if(list){
+    list.replaceChildren();
+    for(const name of Object.keys(E.r).sort())el('option',name,null,list).value=name;
+  }
+  duelPanel.querySelector('.match-card')?.dispatchEvent(new Event('refresh-duel'));
+}
+
+const duelPanel=el('section',null,'duel-view',$('content'));
+duelPanel.setAttribute('aria-label','meci 1v1');
+const duelButton=button('1v1','primary',document.querySelector('.page-heading'),()=>{
+ const url=new URL(location.href);
+ url.hash=duelPanel.hidden?'1v1':'';
+ window.history.pushState(null,'',url);
+ tabs();
+});
 function tabs(){
+ const duel=tab==='t'&&location.hash==='#1v1';
  duelButton.hidden=tab!=='t';
+ duelButton.textContent=duel?'← turneu':'1v1';
+ if(!duel&&!duelPanel.hidden){
+  const form=duelPanel.querySelector('form.duel-setup');
+  if(!form||(!form.hidden&&!form.dataset.edited))duelPanel.replaceChildren();
+ }
+ duelPanel.hidden=!duel;
  $('bk').hidden=tab!=='h';
- const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];
+ if($('admin-toggle'))$('admin-toggle').textContent=journal.unlocked?'ieși din administrare':'acces administrator';
+ const title={t:duel?'1v1':'turneu',e:'clasament elo',h:'istoric'}[tab];
  $('page-title').textContent=title;
  document.title='raliu · '+title;
  for(const [value,view,control] of navigation){
-  $(view).hidden=tab!==value;
+  $(view).hidden=tab!==value||duel;
   if(tab===value)$(control).setAttribute('aria-current','page');
   else $(control).removeAttribute('aria-current');
  }
- if(tab==='e')eloRender();
+ if(duel){
+  if(!duelPanel.hasChildNodes()){
+   const players=entries();
+   const target=$('target').valueAsNumber;
+   openDuel(duelPanel,players.length===2?players:[],raliuOdds.validTarget(target)?target:11);
+  }
+  refreshDuel();
+ }
+ else if(tab==='e')eloRender();
  else if(tab==='h')renderHistory($('historyview'),E.log,state);
  else render();
 }
@@ -2183,7 +2254,7 @@ quickToggle.onclick=()=>{
  quickWinner=!quickWinner;
  try{localStorage.setItem('raliu-demo-quick-winner',quickWinner?'1':'0')}catch{}
  quickToggle.setAttribute('aria-checked',String(quickWinner));
- if(tab==='t')render();
+ if(tab==='t')tabs();
 };
 
 const settingsToggle=$('settings-toggle'),settingsMenu=$('settings-menu');

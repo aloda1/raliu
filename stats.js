@@ -207,24 +207,39 @@ async function evaluateTitles(parent,titles){
   if(!total)el('span','încă nu există turnee cu predicții evaluabile.','muted',parent);
 }
 
-function openDuel(){
-  const panel=sheet('1v1 · cu elo');
+function openDuel(panel,players=[],targetPoints=11){
+  panel.replaceChildren();
   const setup=el('form',null,'duel-setup',panel);
+  setup.oninput=()=>{setup.dataset.edited='1'};
+  const grid=el('div',null,'setup-grid',setup);
+  function card(title,symbol){
+    const section=el('section',null,'surface',grid);
+    const heading=el('div',null,'section-heading',section);
+    heading.append(icon(symbol));
+    el('h2',title,null,heading);
+    return section;
+  }
+  const names=el('div',null,'duel-names',card('jucători','users'));
   const list=el('datalist',null,null,setup);
   list.id='duel-players';
-  for(const name of Object.keys(E.r).sort())el('option',name,null,list).value=name;
-  const fields=['primul jucător','al doilea jucător'].map(label=>{
-    const input=el('input',null,null,el('label',label,null,setup));
+  const fields=['primul jucător','al doilea jucător'].map((label,index)=>{
+    const input=el('input',null,null,el('label',label,null,names));
     input.setAttribute('list',list.id);
+    input.value=players[index]??'';
     input.required=true;
     input.autocomplete='off';
     return input;
   });
-  const goal=el('input',null,null,el('label','primul la câte puncte?',null,setup));
-  Object.assign(goal,{type:'number',min:2,step:1,value:11,required:true});
-  el('button','începe meciul','primary',setup);
-  const error=el('div',null,'error',panel);
+  const rules=card('reguli de joc','options');
+  const line=el('div',null,'field-row',rules);
+  el('label','primul la câte puncte?',null,line).htmlFor='duel-target';
+  const goal=el('input',null,null,line);
+  Object.assign(goal,{id:'duel-target',type:'number',min:2,step:1,value:targetPoints,required:true});
+  el('span','rezultatul contează în clasamentul elo.','muted',rules);
+  const actions=el('div',null,'setup-actions',setup);
+  const error=el('div',null,'error',actions);
   error.setAttribute('role','alert');
+  el('button','începe meciul ','primary',actions).append(icon('next'));
   setup.onsubmit=e=>{
     e.preventDefault();
     const [a,b]=fields.map(field=>field.value.trim());
@@ -233,24 +248,46 @@ function openDuel(){
       error.textContent='alege doi jucători diferiți și o țintă întreagă de cel puțin 2.';
       return;
     }
-    error.textContent='';
     setup.hidden=true;
+    const game=el('div',null,null,panel);
+    const message=el('div',null,'error',game);
+    message.setAttribute('role','alert');
     let saving=false;
-    match(panel,a,b,'duel','se joacă acum · 1v1',{target,async save(winner,scores){
+    match(game,a,b,'duel','se joacă acum · 1v1 · primul la '+target,{target,async save(winner,scores){
       if(saving)return;
       saving=true;
       const saved=await journal.send('score',{tid:'1v1',id:String(target),a,b,winner,scores});
       saving=false;
       if(!saved){
-        error.textContent='verifică sincronizarea și încearcă din nou.';
+        message.textContent='verifică sincronizarea și încearcă din nou.';
         return;
       }
-      panel.querySelector('.match-card').remove();
-      el('h3','rezultat înregistrat',null,panel);
-      renderMatchResult(panel,a,b,winner,scores);
-      statLine(panel,a,E.r[nk(a)].e+' elo');
-      statLine(panel,b,E.r[nk(b)].e+' elo');
-      button('încă un meci','primary',panel,()=>{panel.close();openDuel()});
+      panel.replaceChildren();
+      const result=el('section',null,'surface duel-result',panel);
+      el('h2','rezultat înregistrat',null,result);
+      renderMatchResult(result,a,b,winner,scores);
+      statLine(result,a,E.r[nk(a)].e+' elo');
+      statLine(result,b,E.r[nk(b)].e+' elo');
+      const again=el('div',null,'setup-actions',panel);
+      button('încă un meci','primary',again,()=>{
+        openDuel(panel,[a,b],target);
+        refreshDuel();
+      });
     }});
+    button('modifică jucătorii sau ținta','',game,()=>{
+      if(saving)return;
+      game.remove();
+      setup.hidden=false;
+      fields[0].focus();
+    });
   };
+}
+
+function refreshDuel(){
+  const list=$('duel-players');
+  if(list){
+    list.replaceChildren();
+    for(const name of Object.keys(E.r).sort())el('option',name,null,list).value=name;
+  }
+  duelPanel.querySelector('.match-card')?.dispatchEvent(new Event('refresh-duel'));
 }

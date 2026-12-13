@@ -122,6 +122,7 @@ else if(a&&b){
   });
   msg.textContent=(!empty&&!valid&&fields.every(f=>f.value||f.validity.badInput))?'introdu puncte întregi, de la zero.':'';
  }
+ if(duel)card.addEventListener('refresh-duel',update);
  fields.forEach(f=>f.addEventListener('input',()=>{advantage.value='';update()}));
  update();
  form.onsubmit=e=>{

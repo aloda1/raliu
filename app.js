@@ -16,20 +16,42 @@ function routeTab(){
  return route ? route[0] : 't';
 }
 let tab = routeTab();
-const duelButton=button('1v1','primary',document.querySelector('.page-heading'),openDuel);
+const duelPanel=el('section',null,'duel-view',$('content'));
+duelPanel.setAttribute('aria-label','meci 1v1');
+const duelButton=button('1v1','primary',document.querySelector('.page-heading'),()=>{
+ const url=new URL(location.href);
+ url.hash=duelPanel.hidden?'1v1':'';
+ window.history.pushState(null,'',url);
+ tabs();
+});
 function tabs(){
+ const duel=tab==='t'&&location.hash==='#1v1';
  duelButton.hidden=tab!=='t';
+ duelButton.textContent=duel?'← turneu':'1v1';
+ if(!duel&&!duelPanel.hidden){
+  const form=duelPanel.querySelector('form.duel-setup');
+  if(!form||(!form.hidden&&!form.dataset.edited))duelPanel.replaceChildren();
+ }
+ duelPanel.hidden=!duel;
  $('bk').hidden=tab!=='h'||!journal.unlocked;
  if($('admin-toggle'))$('admin-toggle').textContent=journal.unlocked?'ieși din administrare':'acces administrator';
- const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];
+ const title={t:duel?'1v1':'turneu',e:'clasament elo',h:'istoric'}[tab];
  $('page-title').textContent=title;
  document.title='raliu · '+title;
  for(const [value,view,control] of navigation){
-  $(view).hidden=tab!==value;
+  $(view).hidden=tab!==value||duel;
   if(tab===value)$(control).setAttribute('aria-current','page');
   else $(control).removeAttribute('aria-current');
  }
- if(tab==='e')eloRender();
+ if(duel){
+  if(!duelPanel.hasChildNodes()){
+   const players=entries();
+   const target=$('target').valueAsNumber;
+   openDuel(duelPanel,players.length===2?players:[],raliuOdds.validTarget(target)?target:11);
+  }
+  refreshDuel();
+ }
+ else if(tab==='e')eloRender();
  else if(tab==='h')renderHistory($('historyview'),E.log,state);
  else render();
 }
@@ -54,7 +76,7 @@ quickToggle.onclick=()=>{
  quickWinner=!quickWinner;
  try{localStorage.setItem('raliu-quick-winner',quickWinner?'1':'0')}catch{}
  quickToggle.setAttribute('aria-checked',String(quickWinner));
- if(tab==='t')render();
+ if(tab==='t')tabs();
 };
 
 const settingsToggle=$('settings-toggle'),settingsMenu=$('settings-menu');
