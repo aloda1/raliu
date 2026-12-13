@@ -157,7 +157,8 @@ function applyEvent(kind, data, time, eventId) {
     if(!safePlayer(a)||!safePlayer(b)||playerNameKey(a)===playerNameKey(b)||
        !raliuOdds.validTarget(target)||String(target)!==id||![a,b].includes(winner))return false;
     if(scores!==null && (!raliuOdds.validScore(scores)||!raliuOdds.finished(scores,target)||
-       Math.max(...scores)!==Math.max(target,Math.min(...scores)+2)||
+       // Older duels may have continued past the target to a two-point lead.
+       (Math.max(...scores)!==target && Math.abs(scores[0]-scores[1])!==2)||
        winner!==(scores[0]>scores[1]?a:b)))return false;
     eloReplay();
     E.log.push(applyEloMatch({t:'duel-'+eventId,id:'0-0',a,b,w:winner,scores,target,playedAt:time,duel:true}));

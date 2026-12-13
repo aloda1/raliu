@@ -790,7 +790,8 @@ function applyEvent(kind, data, time, eventId) {
     if(!safePlayer(a)||!safePlayer(b)||playerNameKey(a)===playerNameKey(b)||
        !raliuOdds.validTarget(target)||String(target)!==id||![a,b].includes(winner))return false;
     if(scores!==null && (!raliuOdds.validScore(scores)||!raliuOdds.finished(scores,target)||
-       Math.max(...scores)!==Math.max(target,Math.min(...scores)+2)||
+       // Older duels may have continued past the target to a two-point lead.
+       (Math.max(...scores)!==target && Math.abs(scores[0]-scores[1])!==2)||
        winner!==(scores[0]>scores[1]?a:b)))return false;
     eloReplay();
     E.log.push(applyEloMatch({t:'duel-'+eventId,id:'0-0',a,b,w:winner,scores,target,playedAt:time,duel:true}));
@@ -1126,12 +1127,13 @@ const raliuOdds = (() => {
       score.every(n => Number.isSafeInteger(n) && n >= 0);
   }
   function finished([x,y], target) {
-    return Math.max(x,y) >= target && Math.abs(x-y) >= 2;
+    return Math.max(x,y) >= target && x !== y;
   }
   // Distribution of the next N rallies. At the end of those rallies a tie goes to deuce.
   // Starting at the binomial mode avoids factorials, overflow and recursion.
   function game(x, y, p, target) {
-    if (finished([x,y], target)) return Number(x > y);
+    // Advantage is a virtual point in the rally model, not a saved score.
+    if (Math.max(x,y) >= target && Math.abs(x-y) >= 2) return Number(x > y);
     const q = 1-p, deuce = p*p / (p*p + q*q), edge = target-1;
     if (Math.min(x,y) >= edge) {
       if (x === y) return deuce;
@@ -1404,8 +1406,7 @@ function titleSampler(tournament,elo,opening=openingChances(tournament.players,e
       for(const {a,b,id} of remaining){
         const w=winner(a,b);
         const loserScore=Math.floor(random()*target);
-        const winnerScore=Math.max(target,loserScore+2);
-        sim.results[id]={winner:w,scores:w===a?[winnerScore,loserScore]:[loserScore,winnerScore]};
+        sim.results[id]={winner:w,scores:w===a?[target,loserScore]:[loserScore,target]};
       }
       sim.tb={...tournament.tb};
       const qualifiers=[];
@@ -1702,7 +1703,7 @@ else if(a&&b){
   const score=read();
   if(!isDeuce(score))return;
   if(advantage.value===score[0]+':'+k){
-   score[k]+=2;
+   score[k]++;
    win(players[k],score);
   }else{
    advantage.value=score[0]+':'+k;
@@ -1713,7 +1714,6 @@ else if(a&&b){
  const equal=button('egal','',points,()=>{
   const score=read();
   if(!isDeuce(score)||!advantage.value)return;
-  fields.forEach(field=>field.value=String(Number(field.value)+1));
   advantage.value='';
   update();
  });
@@ -1767,11 +1767,11 @@ else if(a&&b){
   e.preventDefault();
   const score=read();
   if(!raliuOdds.validScore(score)||!raliuOdds.finished(score,target)){
-   msg.textContent='primul la '+target+', cu minimum două puncte diferență.';
+   msg.textContent='primul la '+target+', fără egalitate.';
    return;
   }
-  const high=Math.max(...score),low=Math.min(...score);
-  if(high!==Math.max(target,low+2)){
+  const high=Math.max(...score);
+  if(high!==target){
    msg.textContent='meciul s-ar fi încheiat mai devreme. verifică scorul.';
    return;
   }

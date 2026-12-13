@@ -9,7 +9,9 @@ for (const name of ['ui','odds','elo','tournament','backup','forecast','events',
 vm.runInContext(`
 let state=null;
 for(const target of [2,7,11]){
-  assert(!raliuOdds.finished([target,target-1],target));
+  assert(raliuOdds.finished([target,target-1],target));
+  assert.equal(raliuOdds.calculate('a','b',null,null,[target-1,target],null,target).a,'indisponibil');
+  assert.equal(raliuOdds.calculate('a','b',null,null,[target-1,target-1],'0',target).a,'1.27x');
   assert(raliuOdds.finished([target+1,target-1],target));
   assert.equal(raliuOdds.calculate('a','b',null,null,[target+1,target-1],null,target).a,'indisponibil');
 }
@@ -53,8 +55,8 @@ assert(applyEvent('undo',{tid:'test',id:'0-0'}));
 assert(state.results['1-1']);
 const before=JSON.stringify(state);
 const duel={tid:'1v1',id:'7',a:'ana',b:'radu',scores:[7,3],winner:'ana'};
-assert(!applyEvent('score',{...duel,scores:[7,6]},3,'bad'));
-assert(applyEvent('score',duel,3,'duel1'));
+assert(!applyEvent('score',{...duel,scores:[6,5]},3,'bad'));
+assert(applyEvent('score',{...duel,scores:[7,6]},3,'duel1'));
 assert(E.r.ana.e>1000&&E.r.radu.e<1000);
 assert.equal(JSON.stringify(state),before);
 assert.equal(playerStats().players.get('ana').wins,1);

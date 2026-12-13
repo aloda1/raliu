@@ -38,8 +38,7 @@ function titleSampler(tournament,elo,opening=openingChances(tournament.players,e
       for(const {a,b,id} of remaining){
         const w=winner(a,b);
         const loserScore=Math.floor(random()*target);
-        const winnerScore=Math.max(target,loserScore+2);
-        sim.results[id]={winner:w,scores:w===a?[winnerScore,loserScore]:[loserScore,winnerScore]};
+        sim.results[id]={winner:w,scores:w===a?[target,loserScore]:[loserScore,target]};
       }
       sim.tb={...tournament.tb};
       const qualifiers=[];

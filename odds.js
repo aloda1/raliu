@@ -15,12 +15,13 @@ const raliuOdds = (() => {
       score.every(n => Number.isSafeInteger(n) && n >= 0);
   }
   function finished([x,y], target) {
-    return Math.max(x,y) >= target && Math.abs(x-y) >= 2;
+    return Math.max(x,y) >= target && x !== y;
   }
   // Distribution of the next N rallies. At the end of those rallies a tie goes to deuce.
   // Starting at the binomial mode avoids factorials, overflow and recursion.
   function game(x, y, p, target) {
-    if (finished([x,y], target)) return Number(x > y);
+    // Advantage is a virtual point in the rally model, not a saved score.
+    if (Math.max(x,y) >= target && Math.abs(x-y) >= 2) return Number(x > y);
     const q = 1-p, deuce = p*p / (p*p + q*q), edge = target-1;
     if (Math.min(x,y) >= edge) {
       if (x === y) return deuce;
