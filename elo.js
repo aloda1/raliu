@@ -11,7 +11,9 @@ function applyEloMatch(match, fixedDelta) {
  const margin=match.scores ? Math.min(Math.abs(match.scores[0]-match.scores[1]),target) : 0;
  const chance=1/(1+10**((b.e-a.e)/400));
  const delta=fixedDelta??Math.round(32*(1+margin/target)*((won?1:0)-chance));
- const entry={...match,da:delta,db:-delta,pa:a.c,pb:b.c};
+ const favorite=Object.hasOwn(match,'favorite')||match.da!==undefined?match.favorite:
+   raliuOdds.calculate(match.a,match.b,a,b,null).fav;
+ const entry={...match,favorite,da:delta,db:-delta,pa:a.c,pb:b.c};
  a.e+=delta;b.e-=delta;a.g++;b.g++;(won?a:b).w++;a.c=delta;b.c=-delta;
  return entry;
 }
@@ -109,7 +111,7 @@ function eloRender(){
    const item=el('li',null,journal.unlocked?'ranking-row admin-unlocked':'ranking-row',leaderboard);
    el('span',index+1,'rank',item);
    const person=el('div',null,'rank-player',item);
-   el('strong',name,null,person);
+   button(name,'profile-link',person,()=>openProfile(name,index+1));
    el('span',record.g+' meciuri · '+record.w+' victorii','muted',person);
    const rating=el('div',null,'rating',item);
    el('strong',record.e,null,rating);

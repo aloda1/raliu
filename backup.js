@@ -25,10 +25,29 @@ function validateBackup(d,matches=new Map()){
   check(replay.edits.every((edit,i)=>obj(edit)&&count(edit.at)&&edit.at<=L.log.length&&
    (i===0||edit.at>=replay.edits[i-1].at)&&name(edit.name)&&(edit.value===null||integer(edit.value))),'ajustări elo invalide');
  }
+ function checkOpening(opening,players){
+   if(opening===undefined)return;
+   check(obj(opening)&&Array.isArray(opening.ratings)&&opening.ratings.length===players.length&&
+     opening.ratings.every(integer)&&obj(opening.wins)&&Object.values(opening.wins).every(count),'predicție invalidă');
+ }
+ for(const match of L.log){
+   if(match.favorite!=null)check([match.a,match.b].includes(match.favorite),'favorit invalid');
+   const podium=match.podium;
+   if(podium===undefined)continue;
+   check(obj(podium)&&podium.tid===match.t&&Array.isArray(podium.players)&&podium.players.length>=2&&
+     podium.players.every(name)&&unique(podium.players)&&Array.isArray(podium.groups)&&
+     podium.groups.every(g=>Array.isArray(g)&&g.length>=2)&&unique(podium.groups.flat())&&
+     podium.groups.flat().length===podium.players.length&&podium.groups.flat().every(n=>podium.players.includes(n))&&
+     [1,2].includes(podium.adv)&&raliuOdds.validTarget(podium.target)&&
+     Array.isArray(podium.places)&&podium.places.length>=1&&podium.places.length<=3&&
+     unique(podium.places)&&podium.places.every(n=>podium.players.includes(n)),'podium invalid');
+   checkOpening(podium.opening,podium.players);
+ }
  if(T===null)return d;
  check(T.target===undefined || raliuOdds.validTarget(T.target),'țintă invalidă');
  check(obj(T)&&Array.isArray(T.players)&&T.players.length>=2&&T.players.every(name)&&unique(T.players.map(n=>n.toLocaleLowerCase('ro'))),'jucători invalizi');
  check([1,2].includes(T.adv)&&Array.isArray(T.groups)&&T.groups.length>0&&T.groups.every(g=>Array.isArray(g)&&g.length>=2&&g.every(n=>T.players.includes(n))),'grupe invalide');
+ checkOpening(T.opening,T.players);
  const members=T.groups.flat();check(unique(members)&&members.length===T.players.length,'grupele nu corespund jucătorilor');
  check(T.tid===undefined||name(T.tid),'id de turneu invalid');
  check(obj(T.results)&&Array.isArray(T.history)&&T.history.every(x=>typeof x==='string')&&unique(T.history),'istoric invalid');

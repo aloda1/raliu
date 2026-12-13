@@ -1,18 +1,26 @@
 // Eight virtual head-to-head matches anchor sparse records to the Elo estimate.
-function titleSampler(tournament,elo){
-  const {players,groups,adv,tid,target=11}=tournament;
+function openingChances(players,elo){
   const ratings=new Map(Object.entries(elo.r).map(([n,r])=>[n.toLowerCase(),r.e]));
   const index=new Map(players.map((n,i)=>[n.toLowerCase(),i]));
-  const wins=players.map(()=>new Float64Array(players.length));
+  const wins={};
   for(const match of elo.log){
     const w=index.get(match.w.toLowerCase());
     const l=index.get((match.w.toLowerCase()===match.a.toLowerCase()?match.b:match.a).toLowerCase());
-    if(w!==undefined && l!==undefined)wins[w][l]++;
+    if(w!==undefined && l!==undefined){
+      const key=w+'-'+l;
+      wins[key]=(wins[key]??0)+1;
+    }
   }
-  const probabilities=players.map((a,i)=>players.map((b,j)=>{
-    const rating=name=>ratings.get(name.toLowerCase())??1000;
-    const prior=1/(1+10**((rating(b)-rating(a))/400));
-    return (8*prior+wins[i][j])/(8+wins[i][j]+wins[j][i]);
+  return {ratings:players.map(n=>ratings.get(n.toLowerCase())??1000),wins};
+}
+
+function titleSampler(tournament,elo,opening=openingChances(tournament.players,elo)){
+  const {players,groups,adv,tid,target=11}=tournament;
+  const {ratings,wins}=opening;
+  const probabilities=ratings.map((a,i)=>ratings.map((b,j)=>{
+    const prior=1/(1+10**((b-a)/400));
+    const won=wins[i+'-'+j]??0,lost=wins[j+'-'+i]??0;
+    return (8*prior+won)/(8+won+lost);
   }));
   const ids=new Map(players.map((n,i)=>[n,i]));
   let seedValue=91;

@@ -16,7 +16,9 @@ function routeTab(){
  return route ? route[0] : 't';
 }
 let tab = routeTab();
+const duelButton=button('1v1','primary',document.querySelector('.page-heading'),openDuel);
 function tabs(){
+ duelButton.hidden=tab!=='t';
  $('bk').hidden=tab!=='h'||!journal.unlocked;
  if($('admin-toggle'))$('admin-toggle').textContent=journal.unlocked?'ieși din administrare':'acces administrator';
  const title={t:'turneu',e:'clasament elo',h:'istoric'}[tab];

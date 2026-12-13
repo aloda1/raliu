@@ -95,7 +95,13 @@ function snapshotWithout(tid,id,affected) {
   try{
     state=structuredClone(originalState);
     E=structuredClone(originalElo);
+    const podium=E.log.find(m=>m.t===tid&&m.podium)?.podium;
     replayEloWithout(m=>m.t===tid&&removed.has(m.id));
+    if(podium){
+      const remaining=E.log.filter(m=>m.t===tid);
+      for(const match of remaining)delete match.podium;
+      if(id==='3rd'&&remaining.length)remaining.at(-1).podium={...podium,places:podium.places.slice(0,2)};
+    }
     if(state?.tid===tid){
       for(const key of removed)delete state.results[key];
       state.history=state.history.filter(key=>!removed.has(key));
@@ -111,6 +117,25 @@ function snapshotWithout(tid,id,affected) {
   }
 }
 
+function tournamentResult(t){
+  if(!t)return null;
+  let places;
+  if(t.groups.length===1){
+    if(t.history.length!==fx(t.players).length)return null;
+    const rows=table(0,t);
+    if(rows.tie)return null;
+    places=rows.slice(0,3).map(row=>row.n);
+  }else{
+    if(!t.pairs)return null;
+    const round=Math.log2(t.pairs.length);
+    const champion=t.results[round+'-0']?.winner;
+    if(!champion)return null;
+    const finalists=round===0?t.pairs[0]:[0,1].map(i=>t.results[(round-1)+'-'+i]?.winner??t.pairs[i][0]);
+    places=[champion,finalists.find(n=>n!==champion),t.results['3rd']?.winner].filter(Boolean);
+  }
+  return {places,players:t.players,groups:t.groups,adv:t.adv,tid:t.tid,target:t.target??11,opening:t.opening};
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -124,6 +149,18 @@ function applyEvent(kind, data, time, eventId) {
     const groups=sizes.map(n=>{const group=players.slice(offset,offset+n);offset+=n;return group});
     state = {tid:eventId,players,groups,adv,results:{},history:[],pairs:null};
     if(data.target!==undefined)state.target=target;
+    state.opening=openingChances(players,E);
+  } else if(kind==='score' && data.tid==='1v1'){
+    // The existing public score envelope carries the target in its fixture ID.
+    const {a,b,winner,scores,id}=data;
+    const target=Number(id);
+    if(!safePlayer(a)||!safePlayer(b)||playerNameKey(a)===playerNameKey(b)||
+       !raliuOdds.validTarget(target)||String(target)!==id||![a,b].includes(winner))return false;
+    if(scores!==null && (!raliuOdds.validScore(scores)||!raliuOdds.finished(scores,target)||
+       Math.max(...scores)!==Math.max(target,Math.min(...scores)+2)||
+       winner!==(scores[0]>scores[1]?a:b)))return false;
+    eloReplay();
+    E.log.push(applyEloMatch({t:'duel-'+eventId,id:'0-0',a,b,w:winner,scores,target,playedAt:time,duel:true}));
   } else if (kind === 'restore') {
     validateBackup(data);
     state=data.tournament; E=data.elo;
@@ -150,6 +187,9 @@ function applyEvent(kind, data, time, eventId) {
         if(x.scores===undefined)x.scores=state.results[x.id]?.scores??null;
         x.target??=state.target??11;
       }
+      const last=E.log.findLast(m=>m.t===state.tid);
+      const result=tournamentResult(state);
+      if(last&&result)last.podium=result;
       state=null;
     } else if (kind === 'tie') {
       const gi=data.group;

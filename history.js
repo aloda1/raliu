@@ -86,6 +86,7 @@ function renderHeadToHead(section, log, tournament, names) {
         el('span',dates.format(date),null,time);
         el('span',times.format(date),null,time);
       }else time.textContent='dată necunoscută';
+      if(match.duel)el('span','1v1','up',time);
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
       if(journal.unlocked){
         const remove=button('×','result-delete',row,()=>{
@@ -184,7 +185,7 @@ function renderHistory(view, log, tournament) {
   nav.setAttribute('role','group');
   nav.setAttribute('aria-label','vizualizare istoric');
   const content = el('div', null, 'history-content', section);
-  const modes = ['meciuri','sumar'];
+  const modes = ['meciuri','sumar','recorduri','palmares','predicții'];
   const buttons = modes.map(mode => button(mode, '', nav, () => {
     if (historyMode === mode) return;
     if (mode === 'sumar') summaryPlayer = historyPair.find(Boolean) || summaryPlayer;
@@ -198,6 +199,7 @@ function renderHistory(view, log, tournament) {
     });
     content.replaceChildren();
     if (historyMode === 'sumar') renderPlayerSummary(content, log, names);
+    else if(historyMode!=='meciuri')renderStats(content,historyMode);
     else renderHeadToHead(content, log, tournament, names);
   }
   show();

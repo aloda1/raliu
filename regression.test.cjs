@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({assert, structuredClone});
-for (const name of ['ui','odds','elo','tournament','backup','events']) {
+for (const name of ['ui','odds','elo','tournament','backup','forecast','events','stats']) {
   vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context,{filename:name+'.js'});
 }
 vm.runInContext(`
@@ -19,7 +19,7 @@ function play(id){
   const matches=new Map();
   validateBackup({app:'raliu',v:1,tournament:state,elo:E},matches);
   const {a,b}=matches.get(id);
-  assert(applyEvent('score',{tid:'test',id,a,b,winner:a,scores:[7,3]},2,id),id);
+  assert(applyEvent('score',{tid:state.tid,id,a,b,winner:a,scores:[7,3]},2,id),id);
 }
 for(const id of ['g0-0','g1-0','g2-0','g3-0','0-0','0-1','0-2','0-3','1-0','1-1','3rd','2-0'])play(id);
 function remove(id){
@@ -42,12 +42,38 @@ assert.equal(JSON.stringify(E),JSON.stringify(bronze.elo));
 assert(!applyEvent('delete-result-v2',{tid:'test',id:'3rd'}));
 ({state,E}=JSON.parse(original));
 assert(applyEvent('end',{tid:'test'}));
-assert.equal(JSON.stringify(remove('3rd').elo),JSON.stringify(bronze.elo));
+const archived=remove('3rd').elo;
+assert.equal(archived.log.at(-1).podium.places.length,2);
+delete archived.log.at(-1).podium;
+assert.equal(JSON.stringify(archived),JSON.stringify(bronze.elo));
 assert.equal(JSON.stringify(remove('0-0').elo),JSON.stringify(quarter.elo));
 assert(applyEvent('restore',quarter));
 play('0-0');
 assert(applyEvent('undo',{tid:'test',id:'0-0'}));
 assert(state.results['1-1']);
+const before=JSON.stringify(state);
+const duel={tid:'1v1',id:'7',a:'ana',b:'radu',scores:[7,3],winner:'ana'};
+assert(!applyEvent('score',{...duel,scores:[7,6]},3,'bad'));
+assert(applyEvent('score',duel,3,'duel1'));
+assert(E.r.ana.e>1000&&E.r.radu.e<1000);
+assert.equal(JSON.stringify(state),before);
+assert.equal(playerStats().players.get('ana').wins,1);
+assert(applyEvent('delete-result-v2',{tid:'duel-duel1',id:'0-0'}));
+assert.equal(JSON.stringify(state),before);
+assert(!E.log.some(m=>m.duel));
+assert(applyEvent('end',{tid:'test'}));
+assert(applyEvent('score',duel,5,'free'));
+assert.equal(state,null);
+assert.equal(playerStats().titles.length,0);
+assert(applyEvent('start',{players:['ana','radu'],sizes:[2],adv:1,target:7},6,'cup'));
+play('g0-0');
+assert.equal(playerStats().titles.length,1);
+assert.equal(playerStats().titles[0].places[0],'ana');
+assert.equal(E.log.at(-1).favorite,'ana');
+assert(applyEvent('end',{tid:'cup'}));
+assert.equal(playerStats().titles.length,1);
+assert(applyEvent('delete-result-v2',{tid:'cup',id:'g0-0'}));
+assert.equal(playerStats().titles.length,0);
 assert.equal(Object.values(E.r).reduce((sum,r)=>sum+r.g,0),2*E.log.length);
 `,context);
 console.log('regression checks passed');

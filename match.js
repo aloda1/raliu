@@ -1,17 +1,17 @@
-function match(parent,a,b,id,label){let r=state.results[id],card=el('article',null,/^se joacă/.test(label)&&!r?'surface match-card now':'match-card',parent);el('small',label,'badge',card);
-if(!r && a && b && transitionTimer!==undefined){
+function match(parent,a,b,id,label,duel=null){let r=duel?null:state.results[id],card=el('article',null,/^se joacă/.test(label)&&!r?'surface match-card now':'match-card',parent);el('small',label,'badge',card);
+if(!duel && !r && a && b && transitionTimer!==undefined){
  card.classList.add('match-transition');
  card.firstChild.textContent='urmează în 1 secundă';
  card.setAttribute('role','status');
  el('p',a+' – '+b,null,card);
  return;
 }
-function win(winner,scores){journal.send('score',{tid:state.tid,id,a,b,winner,scores})}
+function win(winner,scores){if(duel)return duel.save(winner,scores);journal.send('score',{tid:state.tid,id,a,b,winner,scores})}
 if(r){
  renderMatchResult(card,a,b,r.winner,r.scores);
 }
 else if(a&&b){
- const target=state.target??11;
+ const target=duel?.target??state.target??11;
  const players=[a,b];
  const hint=el('p','apasă pe câștigător',null,card);
  const playerRow=el('div',null,'match-players',card);
@@ -44,7 +44,7 @@ else if(a&&b){
   steppers.push([minus,stepButton(1)]);
   Object.assign(input,{type:'number',inputMode:'numeric',min:'0',step:'1',required:true});
   input.dataset.k=JSON.stringify([draftScope(),id,a,b,k]);
-  input.value=drafts[input.dataset.k]||'';
+  input.value=duel?'':drafts[input.dataset.k]||'';
   return input;
  });
  el('button','salvează scorul','primary save-score',form);
@@ -55,7 +55,7 @@ else if(a&&b){
  const advantage=el('input',null,null,panel);
  advantage.type='hidden';
  advantage.dataset.k=JSON.stringify([draftScope(),id,a,b,'advantage']);
- advantage.value=drafts[advantage.dataset.k]||'';
+ advantage.value=duel?'':drafts[advantage.dataset.k]||'';
  const msg=el('div','','error',det);
  msg.setAttribute('role','alert');
  const read=()=>fields.map(f=>f.valueAsNumber);
