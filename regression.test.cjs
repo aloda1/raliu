@@ -69,6 +69,16 @@ assert(applyEvent('start',{players:['ana','radu'],sizes:[2],adv:1,target:7},6,'c
 play('g0-0');
 assert.equal(playerStats().titles.length,1);
 assert.equal(playerStats().titles[0].places[0],'ana');
+const stats=playerStats();
+const ana=stats.players.get('ana');
+assert.equal(ana.best,2);
+assert.equal(ana.rating,E.r.ana.e);
+assert.equal(ana.medals[0],1);
+assert.equal(ana.scored,14);
+assert.equal(ana.received,6);
+assert.equal(stats.titles[0].opening.wins['0-1'],1);
+const sample=titleSampler({...stats.titles[0],results:{}},null,stats.titles[0].opening);
+assert(['ana','radu'].includes(sample()));
 assert.equal(E.log.at(-1).favorite,'ana');
 assert(applyEvent('end',{tid:'cup'}));
 assert.equal(playerStats().titles.length,1);
