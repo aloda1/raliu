@@ -84,6 +84,12 @@ live.hidden=true;
 live.setAttribute('aria-label','meci curent');
 button('anulează ultimul rezultat','',nav,()=>journal.send('undo',{tid:state.tid,id:state.history.at(-1)})).disabled=!state.history.length;
 let nb=button('turneu nou','',nav,()=>{if(state.history.length&&!nb.dataset.sure){nb.dataset.sure='1';nb.textContent='sigur? apasă din nou';setTimeout(()=>{nb.dataset.sure='';nb.textContent='turneu nou'},4000);return}names.value=state.players.join('\n');journal.send('end',{tid:state.tid})});
+button('anulează turneul','danger',nav,()=>{
+ const {tid,players}=state;
+ if(!confirm('anulezi turneul? toate rezultatele lui vor fi eliminate din istoric, clasament și palmares. meciurile 1v1 se păstrează.'))return;
+ names.value=players.join('\n');
+ journal.send('undo',{tid,id:'tournament'});
+});
 const oddsSwitch=button('cote live','odds-switch',nav,()=>{
  showOdds=!showOdds;
  try{localStorage.setItem('raliu-odds',showOdds?'1':'0')}catch{}

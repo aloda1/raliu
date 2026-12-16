@@ -4,10 +4,11 @@ const journal = (() => {
   let confirmed=null, sending=false, blocked='', retryTimer, retryDelay=1000;
   const pendingKey='raliu-pending-event-v1';
   // Bump the checkpoint version when changing how historical events are replayed.
-  const checkpointKey='raliu-confirmed-ae011-v5';
+  const checkpointKey='raliu-confirmed-ae011-v6';
   function loadCheckpoint(){
     try{
       localStorage.removeItem('raliu-confirmed-ae011-v1'); // The old snapshot may already have discarded matches.
+      localStorage.removeItem('raliu-confirmed-ae011-v5');
       const saved=JSON.parse(localStorage.getItem(checkpointKey));
       if(!saved || !Number.isSafeInteger(saved.revision) || saved.revision<0)return null;
       // Replay from the baseline if another tab advanced beyond our durable intent.

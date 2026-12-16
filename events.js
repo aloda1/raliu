@@ -183,7 +183,13 @@ function applyEvent(kind, data, time, eventId) {
     if(!replayLegacyDeletion(data))return false;
   } else {
     if (!state || data.tid !== state.tid) return false;
-    if (kind === 'end') {
+    // A single undo can target the whole active tournament instead of a fixture.
+    if (kind === 'undo' && data.id === 'tournament') {
+      if (E.log.some(match=>match.t===state.tid)) {
+        replayEloWithout(match=>match.t===state.tid);
+      }
+      state=null;
+    } else if (kind === 'end') {
       for (const x of E.log) if(x.t===state.tid){
         if(x.scores===undefined)x.scores=state.results[x.id]?.scores??null;
         x.target??=state.target??11;

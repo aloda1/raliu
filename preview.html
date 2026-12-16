@@ -816,7 +816,13 @@ function applyEvent(kind, data, time, eventId) {
     if(!replayLegacyDeletion(data))return false;
   } else {
     if (!state || data.tid !== state.tid) return false;
-    if (kind === 'end') {
+    // A single undo can target the whole active tournament instead of a fixture.
+    if (kind === 'undo' && data.id === 'tournament') {
+      if (E.log.some(match=>match.t===state.tid)) {
+        replayEloWithout(match=>match.t===state.tid);
+      }
+      state=null;
+    } else if (kind === 'end') {
       for (const x of E.log) if(x.t===state.tid){
         if(x.scores===undefined)x.scores=state.results[x.id]?.scores??null;
         x.target??=state.target??11;
@@ -1559,6 +1565,12 @@ live.hidden=true;
 live.setAttribute('aria-label','meci curent');
 button('anulează ultimul rezultat','',nav,()=>journal.send('undo',{tid:state.tid,id:state.history.at(-1)})).disabled=!state.history.length;
 let nb=button('turneu nou','',nav,()=>{if(state.history.length&&!nb.dataset.sure){nb.dataset.sure='1';nb.textContent='sigur? apasă din nou';setTimeout(()=>{nb.dataset.sure='';nb.textContent='turneu nou'},4000);return}names.value=state.players.join('\n');journal.send('end',{tid:state.tid})});
+button('anulează turneul','danger',nav,()=>{
+ const {tid,players}=state;
+ if(!confirm('anulezi turneul? toate rezultatele lui vor fi eliminate din istoric, clasament și palmares. meciurile 1v1 se păstrează.'))return;
+ names.value=players.join('\n');
+ journal.send('undo',{tid,id:'tournament'});
+});
 const oddsSwitch=button('cote live','odds-switch',nav,()=>{
  showOdds=!showOdds;
  try{localStorage.setItem('raliu-demo-odds',showOdds?'1':'0')}catch{}
