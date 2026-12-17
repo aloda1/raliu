@@ -374,6 +374,17 @@ tr.winner { background: var(--accent-soft); }
 .result-score > .result-no-score { grid-column: 2; text-align: center; color: var(--muted); }
 .result-winner { color: var(--accent-text); }
 .result-line time { display: grid; justify-items: start; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.result-actions { display: flex; gap: 4px; justify-self: end; }
+.result-edit { width: 44px; padding: 0; font-size: 22px; }
+.score-editor select { width: 100%; margin-top: 4px; }
+.edit-scores:not([hidden]) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.edit-scores label { overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .result-line:has(.result-actions) { grid-template-columns: minmax(0,1fr) auto; }
+  .result-line:has(.result-actions) time { display: flex; gap: 6px; }
+  .result-line:has(.result-actions) .result-pair { grid-column: 1; }
+  .result-actions { grid-column: 2; grid-row: 1 / 3; }
+}
 .result-delete { justify-self: end; width: 44px; padding: 0; font-size: 24px; line-height: 1; color: var(--danger); }
 .history-more { margin-top: 10px; }
 .summary-filter { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
@@ -769,6 +780,70 @@ function tournamentResult(t){
   return {places,players:t.players,groups:t.groups,adv:t.adv,tid:t.tid,target:t.target??11,opening:t.opening};
 }
 
+function resultCorrection({tid,id,scores,winner}) {
+  const games=E.log.filter(m=>m.t===tid);
+  const match=games.find(m=>m.id===id);
+  if(!match || games.filter(m=>m.id===id).length!==1)throw Error('meciul nu poate fi identificat.');
+  const active=state?.tid===tid;
+  const podium=games.find(m=>m.podium)?.podium;
+  const target=match.target??(active?state.target:podium?.target)??11;
+  if(scores!==null){
+    if(!raliuOdds.validScore(scores)||Math.max(...scores)!==target||scores[0]===scores[1])
+      throw Error('primul la '+target+', fără egalitate.');
+    winner=scores[0]>scores[1]?match.a:match.b;
+  }
+  if(![match.a,match.b].includes(winner))throw Error('alege câștigătorul.');
+  const conflict='corecția schimbă participanții unui meci deja jucat. verifică mai întâi rezultatele din rundele următoare.';
+  if(!match.duel && !id.startsWith('g') && match.w!==winner && affectedResults(tid,id).length>1)
+    throw Error(conflict);
+
+  const oldState=state,oldElo=E;
+  try{
+    state=structuredClone(state);
+    E=structuredClone(E);
+    const changed=E.log[oldElo.log.indexOf(match)];
+    const replacement={...changed,scores,w:winner,target};
+    replayEloWithout(()=>false,changed,replacement);
+    if(active){
+      state.results[id]={scores,winner};
+      if(id.startsWith('g')){
+        const group=Number(id.slice(1).split('-')[0]);
+        if(state.tb)delete state.tb[group];
+        if(state.history.every(key=>key.startsWith('g')))state.pairs=null;
+        else {
+          const rows=table(group);
+          const qualified=new Set(state.pairs.flat());
+          if(rows.tie||rows.slice(0,state.adv).some(row=>!qualified.has(row.n)))throw Error(conflict);
+        }
+        prepareBracket();
+      }
+    }else if(podium){
+      const updated=E.log.find(m=>m.t===tid&&m.podium).podium;
+      if(id.startsWith('g')){
+        const group=Number(id.slice(1).split('-')[0]);
+        const results=Object.fromEntries(games.map(m=>[m.id,{winner:m.w,scores:m.scores}]));
+        const before=table(group,{...podium,results});
+        results[id]={winner,scores};
+        const after=table(group,{...podium,results});
+        if(after.tie)throw Error('corecția necesită o departajare în turneul încheiat.');
+        if(podium.groups.length===1)updated.places=after.slice(0,3).map(row=>row.n);
+        else {
+          const qualified=new Set(before.slice(0,podium.adv).map(row=>row.n));
+          if(before.tie||after.slice(0,podium.adv).some(row=>!qualified.has(row.n)))throw Error(conflict);
+        }
+      }else if(match.w!==winner){
+        if(id==='3rd')updated.places[2]=winner;
+        else if(games.filter(m=>!m.id.startsWith('g')&&m.id!=='3rd').at(-1)===match)
+          updated.places.splice(0,2,winner,match.w);
+      }
+    }
+    return validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+  }finally{
+    state=oldState;
+    E=oldElo;
+  }
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -795,6 +870,10 @@ function applyEvent(kind, data, time, eventId) {
        winner!==(scores[0]>scores[1]?a:b)))return false;
     eloReplay();
     E.log.push(applyEloMatch({t:'duel-'+eventId,id:'0-0',a,b,w:winner,scores,target,playedAt:time,duel:true}));
+  } else if (kind === 'edit-result') {
+    const updated=resultCorrection(data);
+    state=updated.tournament;
+    E=updated.elo;
   } else if (kind === 'restore') {
     validateBackup(data);
     state=data.tournament; E=data.elo;
@@ -921,6 +1000,56 @@ function historyNames(log) {
   return new Map([...names].sort((a,b)=>a[1].localeCompare(b[1],'ro')));
 }
 
+function editResult(match,active){
+  const dialog=el('dialog',null,'score-editor',document.body);
+  dialog.setAttribute('aria-label','editează rezultatul');
+  dialog.onclose=()=>dialog.remove();
+  const form=el('form',null,null,dialog);
+  el('h2','editează rezultatul',null,form);
+  const scores=match.scores??active?.scores;
+  const target=match.target??(state?.tid===match.t?state.target:null)??11;
+  const mode=el('select',null,null,el('label','rezultat',null,form));
+  mode.add(new Option('scor · primul la '+target,'score'));
+  for(const name of [match.a,match.b])mode.add(new Option('victorie fără scor · '+name));
+  const fields=el('div',null,'edit-scores',form);
+  const inputs=[match.a,match.b].map((name,i)=>{
+    const input=el('input',null,null,el('label',name,null,fields));
+    Object.assign(input,{type:'number',inputMode:'numeric',min:0,max:target,step:1,required:true,value:scores?.[i]??''});
+    return input;
+  });
+  const error=el('p',null,null,form);
+  error.setAttribute('role','alert');
+  mode.onchange=()=>{
+    fields.hidden=mode.selectedIndex!==0;
+    for(const input of inputs)input.disabled=fields.hidden;
+    error.textContent='';
+  };
+  mode.selectedIndex=scores?0:match.w===match.a?1:2;
+  mode.onchange();
+  const actions=el('div',null,'row',form);
+  const save=button('salvează','primary',actions,null);
+  button('renunță','',actions,()=>dialog.close()).type='button';
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(save.disabled)return;
+    const data={tid:match.t,id:match.id,scores:fields.hidden?null:inputs.map(input=>input.valueAsNumber),
+      winner:mode.selectedIndex===1?match.a:match.b};
+    if(!journal.unlocked||!E.log.includes(match)){
+      error.textContent='datele s-au schimbat. redeschide meciul.';
+      return;
+    }
+    save.disabled=true;
+    try{
+      resultCorrection(data);
+      const saved=await journal.admin(rev=>journal.send('edit-result',data,rev));
+      if(saved)dialog.close();
+      else error.textContent='rezultatul nu a fost salvat. verifică sincronizarea.';
+    }catch(e){error.textContent=e.message}
+    finally{save.disabled=false}
+  };
+  dialog.showModal();
+}
+
 function renderHeadToHead(section, log, tournament, names) {
   historyPair = historyPair.map(key => names.has(key) ? key : '');
 
@@ -998,7 +1127,12 @@ function renderHeadToHead(section, log, tournament, names) {
       if(match.duel)el('span','1v1','up',time);
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
       if(journal.unlocked){
-        const remove=button('×','result-delete',row,()=>{
+        const actions=el('div',null,'result-actions',row);
+        const edit=button('✎','result-edit',actions,()=>editResult(match,active));
+        edit.type='button';
+        edit.title='editează rezultatul';
+        edit.setAttribute('aria-label','editează rezultatul '+match.a+' – '+match.b);
+        const remove=button('×','result-delete',actions,()=>{
           const affected=affectedResults(match.t,match.id);
           const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
           if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;
@@ -1275,7 +1409,7 @@ function elo(id,a,b,w,sc,time){
  E.log.push(applyEloMatch({t:state.tid,id,a,b,w,scores:sc,playedAt:time,target:state.target??11}));
 }
 
-function replayEloWithout(drop) {
+function replayEloWithout(drop,edited,replacement) {
  const {base,edits}=eloReplay();
  const original=E.log;
  const replayed=structuredClone(base), previous=structuredClone(base);
@@ -1300,7 +1434,8 @@ function replayEloWithout(drop) {
   const unchanged=(E.r[nk(m.a)]?.e??1000)===ratings[0]&&(E.r[nk(m.b)]?.e??1000)===ratings[1];
   applyEloMatch(replayMatch,m.da);
   E.r=replayed;
-  if(!drop(m))E.log.push(applyEloMatch(replayMatch,unchanged?m.da:undefined));
+  if(m===edited)E.log.push(applyEloMatch(replacement));
+  else if(!drop(m))E.log.push(applyEloMatch(replayMatch,unchanged?m.da:undefined));
  }
  E.replay={base,edits:newEdits};
 }

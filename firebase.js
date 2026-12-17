@@ -4,11 +4,11 @@ const journal = (() => {
   let confirmed=null, sending=false, blocked='', retryTimer, retryDelay=1000;
   const pendingKey='raliu-pending-event-v1';
   // Bump the checkpoint version when changing how historical events are replayed.
-  const checkpointKey='raliu-confirmed-ae011-v6';
+  const checkpointKey='raliu-confirmed-ae011-v7';
   function loadCheckpoint(){
     try{
       localStorage.removeItem('raliu-confirmed-ae011-v1'); // The old snapshot may already have discarded matches.
-      localStorage.removeItem('raliu-confirmed-ae011-v5');
+      localStorage.removeItem('raliu-confirmed-ae011-v6');
       const saved=JSON.parse(localStorage.getItem(checkpointKey));
       if(!saved || !Number.isSafeInteger(saved.revision) || saved.revision<0)return null;
       // Replay from the baseline if another tab advanced beyond our durable intent.
@@ -160,7 +160,7 @@ const journal = (() => {
       const page=await store.getDocsFromServer(store.query(events,...filters));
       for(const doc of page.docs){
         const event=doc.data();
-        if(event.kind==='restore'||event.kind==='restore-v2'){
+        if((event.kind==='restore' && typeof event.payload==='string')||event.kind==='restore-v2'){
           try{
             const data=event.kind==='restore-v2'?await readBackup(event.payload):validateBackup(JSON.parse(event.payload));
             if(data.tournament&&!data.tournament.tid)data.tournament.tid=doc.id;
@@ -191,7 +191,11 @@ const journal = (() => {
   }
   function replay(event,id){
     try{
-      applyEvent(event.kind,event.kind==='restore'?JSON.parse(event.payload):event.payload,event.time.toMillis(),id);
+      if(event.kind==='restore' && event.payload?.scope==='result'){
+        applyEvent('edit-result',event.payload,event.time.toMillis(),id);
+      }else{
+        applyEvent(event.kind,event.kind==='restore'?JSON.parse(event.payload):event.payload,event.time.toMillis(),id);
+      }
     }catch(error){console.warn('eveniment respins',id,error.message)}
   }
   async function start() {
@@ -276,8 +280,15 @@ const journal = (() => {
     busy=true;status('se salvează…');
     try {
       // Publish only after all immutable chunks exist and the revision still matches.
-      const body=kind==='restore'?await storeBackup(payload):payload;
-      const eventKind=kind==='restore'?'restore-v2':kind;
+      let body=payload,eventKind=kind;
+      if(kind==='restore'){
+        body=await storeBackup(payload);
+        eventKind='restore-v2';
+      }else if(kind==='edit-result'){
+        // A single-result restore uses the admin-only envelope without copying the log.
+        body={...payload,scope:'result'};
+        eventKind='restore';
+      }
       const ref=api.doc(api.collection(db,'raliu_events')),head=api.doc(db,'raliu_sync/head');
       await api.runTransaction(db,async tx=>{
         const current=await tx.get(head);

@@ -136,6 +136,70 @@ function tournamentResult(t){
   return {places,players:t.players,groups:t.groups,adv:t.adv,tid:t.tid,target:t.target??11,opening:t.opening};
 }
 
+function resultCorrection({tid,id,scores,winner}) {
+  const games=E.log.filter(m=>m.t===tid);
+  const match=games.find(m=>m.id===id);
+  if(!match || games.filter(m=>m.id===id).length!==1)throw Error('meciul nu poate fi identificat.');
+  const active=state?.tid===tid;
+  const podium=games.find(m=>m.podium)?.podium;
+  const target=match.target??(active?state.target:podium?.target)??11;
+  if(scores!==null){
+    if(!raliuOdds.validScore(scores)||Math.max(...scores)!==target||scores[0]===scores[1])
+      throw Error('primul la '+target+', fără egalitate.');
+    winner=scores[0]>scores[1]?match.a:match.b;
+  }
+  if(![match.a,match.b].includes(winner))throw Error('alege câștigătorul.');
+  const conflict='corecția schimbă participanții unui meci deja jucat. verifică mai întâi rezultatele din rundele următoare.';
+  if(!match.duel && !id.startsWith('g') && match.w!==winner && affectedResults(tid,id).length>1)
+    throw Error(conflict);
+
+  const oldState=state,oldElo=E;
+  try{
+    state=structuredClone(state);
+    E=structuredClone(E);
+    const changed=E.log[oldElo.log.indexOf(match)];
+    const replacement={...changed,scores,w:winner,target};
+    replayEloWithout(()=>false,changed,replacement);
+    if(active){
+      state.results[id]={scores,winner};
+      if(id.startsWith('g')){
+        const group=Number(id.slice(1).split('-')[0]);
+        if(state.tb)delete state.tb[group];
+        if(state.history.every(key=>key.startsWith('g')))state.pairs=null;
+        else {
+          const rows=table(group);
+          const qualified=new Set(state.pairs.flat());
+          if(rows.tie||rows.slice(0,state.adv).some(row=>!qualified.has(row.n)))throw Error(conflict);
+        }
+        prepareBracket();
+      }
+    }else if(podium){
+      const updated=E.log.find(m=>m.t===tid&&m.podium).podium;
+      if(id.startsWith('g')){
+        const group=Number(id.slice(1).split('-')[0]);
+        const results=Object.fromEntries(games.map(m=>[m.id,{winner:m.w,scores:m.scores}]));
+        const before=table(group,{...podium,results});
+        results[id]={winner,scores};
+        const after=table(group,{...podium,results});
+        if(after.tie)throw Error('corecția necesită o departajare în turneul încheiat.');
+        if(podium.groups.length===1)updated.places=after.slice(0,3).map(row=>row.n);
+        else {
+          const qualified=new Set(before.slice(0,podium.adv).map(row=>row.n));
+          if(before.tie||after.slice(0,podium.adv).some(row=>!qualified.has(row.n)))throw Error(conflict);
+        }
+      }else if(match.w!==winner){
+        if(id==='3rd')updated.places[2]=winner;
+        else if(games.filter(m=>!m.id.startsWith('g')&&m.id!=='3rd').at(-1)===match)
+          updated.places.splice(0,2,winner,match.w);
+      }
+    }
+    return validateBackup({app:'raliu',v:1,tournament:state,elo:E});
+  }finally{
+    state=oldState;
+    E=oldElo;
+  }
+}
+
 function applyEvent(kind, data, time, eventId) {
   if (!data || typeof data !== 'object') return false;
   if (kind === 'start') {
@@ -162,6 +226,10 @@ function applyEvent(kind, data, time, eventId) {
        winner!==(scores[0]>scores[1]?a:b)))return false;
     eloReplay();
     E.log.push(applyEloMatch({t:'duel-'+eventId,id:'0-0',a,b,w:winner,scores,target,playedAt:time,duel:true}));
+  } else if (kind === 'edit-result') {
+    const updated=resultCorrection(data);
+    state=updated.tournament;
+    E=updated.elo;
   } else if (kind === 'restore') {
     validateBackup(data);
     state=data.tournament; E=data.elo;

@@ -12,6 +12,56 @@ function historyNames(log) {
   return new Map([...names].sort((a,b)=>a[1].localeCompare(b[1],'ro')));
 }
 
+function editResult(match,active){
+  const dialog=el('dialog',null,'score-editor',document.body);
+  dialog.setAttribute('aria-label','editează rezultatul');
+  dialog.onclose=()=>dialog.remove();
+  const form=el('form',null,null,dialog);
+  el('h2','editează rezultatul',null,form);
+  const scores=match.scores??active?.scores;
+  const target=match.target??(state?.tid===match.t?state.target:null)??11;
+  const mode=el('select',null,null,el('label','rezultat',null,form));
+  mode.add(new Option('scor · primul la '+target,'score'));
+  for(const name of [match.a,match.b])mode.add(new Option('victorie fără scor · '+name));
+  const fields=el('div',null,'edit-scores',form);
+  const inputs=[match.a,match.b].map((name,i)=>{
+    const input=el('input',null,null,el('label',name,null,fields));
+    Object.assign(input,{type:'number',inputMode:'numeric',min:0,max:target,step:1,required:true,value:scores?.[i]??''});
+    return input;
+  });
+  const error=el('p',null,null,form);
+  error.setAttribute('role','alert');
+  mode.onchange=()=>{
+    fields.hidden=mode.selectedIndex!==0;
+    for(const input of inputs)input.disabled=fields.hidden;
+    error.textContent='';
+  };
+  mode.selectedIndex=scores?0:match.w===match.a?1:2;
+  mode.onchange();
+  const actions=el('div',null,'row',form);
+  const save=button('salvează','primary',actions,null);
+  button('renunță','',actions,()=>dialog.close()).type='button';
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(save.disabled)return;
+    const data={tid:match.t,id:match.id,scores:fields.hidden?null:inputs.map(input=>input.valueAsNumber),
+      winner:mode.selectedIndex===1?match.a:match.b};
+    if(!journal.unlocked||!E.log.includes(match)){
+      error.textContent='datele s-au schimbat. redeschide meciul.';
+      return;
+    }
+    save.disabled=true;
+    try{
+      resultCorrection(data);
+      const saved=await journal.admin(rev=>journal.send('edit-result',data,rev));
+      if(saved)dialog.close();
+      else error.textContent='rezultatul nu a fost salvat. verifică sincronizarea.';
+    }catch(e){error.textContent=e.message}
+    finally{save.disabled=false}
+  };
+  dialog.showModal();
+}
+
 function renderHeadToHead(section, log, tournament, names) {
   historyPair = historyPair.map(key => names.has(key) ? key : '');
 
@@ -89,7 +139,12 @@ function renderHeadToHead(section, log, tournament, names) {
       if(match.duel)el('span','1v1','up',time);
       renderMatchResult(row, match.a, match.b, match.w, match.scores ?? active?.scores);
       if(journal.unlocked){
-        const remove=button('×','result-delete',row,()=>{
+        const actions=el('div',null,'result-actions',row);
+        const edit=button('✎','result-edit',actions,()=>editResult(match,active));
+        edit.type='button';
+        edit.title='editează rezultatul';
+        edit.setAttribute('aria-label','editează rezultatul '+match.a+' – '+match.b);
+        const remove=button('×','result-delete',actions,()=>{
           const affected=affectedResults(match.t,match.id);
           const lines=affected.map(m=>m.a+' '+(m.scores?.join('-')??'vs.')+' '+m.b+' ('+m.id+')');
           if(!confirm(['se șterg următoarele rezultate',...lines,'','elo-ul va fi recalculat. continui?'].join('\n')))return;

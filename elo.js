@@ -60,7 +60,7 @@ function elo(id,a,b,w,sc,time){
  E.log.push(applyEloMatch({t:state.tid,id,a,b,w,scores:sc,playedAt:time,target:state.target??11}));
 }
 
-function replayEloWithout(drop) {
+function replayEloWithout(drop,edited,replacement) {
  const {base,edits}=eloReplay();
  const original=E.log;
  const replayed=structuredClone(base), previous=structuredClone(base);
@@ -85,7 +85,8 @@ function replayEloWithout(drop) {
   const unchanged=(E.r[nk(m.a)]?.e??1000)===ratings[0]&&(E.r[nk(m.b)]?.e??1000)===ratings[1];
   applyEloMatch(replayMatch,m.da);
   E.r=replayed;
-  if(!drop(m))E.log.push(applyEloMatch(replayMatch,unchanged?m.da:undefined));
+  if(m===edited)E.log.push(applyEloMatch(replacement));
+  else if(!drop(m))E.log.push(applyEloMatch(replayMatch,unchanged?m.da:undefined));
  }
  E.replay={base,edits:newEdits};
 }
